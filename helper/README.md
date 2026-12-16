@@ -23,7 +23,19 @@ adb shell 'CLASSPATH=/data/local/tmp/neo-miracast.dex app_process /system/bin Ne
 Use AirPlay → Android / Windows to toggle reception. Incoming sessions open the
 launcher's own hardware-video-plane Activity. Back stops reception.
 
-Known limits: the helper must be started again through ADB after a full TV reboot.
+Automatic start (launcher 5.9): the helper class is also built into the launcher APK. At every start of the
+launcher's receiver service, and when Android / Windows is switched on with no helper, the launcher connects to
+adbd on 127.0.0.1 (`HelperStarter`, `SelfAdb`) and runs:
+
+```
+cd /data/local/tmp && export CLASSPATH='<launcher base.apk>' && setsid nohup app_process /system/bin NeoMiracast >neo-miracast.log 2>&1 </dev/null &
+```
+
+This needs network debugging on and the launcher's key ("VibeTV@314tv") allowed once on the TV. Without root or
+a platform signature there is no way for an app to get the shell UID's Wi-Fi Display and audio-routing rights
+itself, so the helper still runs as shell; only the computer is no longer needed. The manual start above still works.
+
+Known limits: if network debugging is off after a reboot, the helper must be started through ADB as before.
 RTSP control port defaults to 7236; GO peers are resolved from P2P neighbours.
 Discovery, connection and the start of a video stream have been seen on this TV; sound has not been confirmed.
 The TV has one radio, so the helper listens 0.8 s in every 3 s and ends each listen; otherwise Wi-Fi slows down.

@@ -5,6 +5,31 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.9
+
+- The Miracast helper starts by itself. After a power loss the launcher connects to the TV's own network ADB
+  (127.0.0.1, port 5555 or the port the TV set) and runs the helper as the shell user, with no computer.
+  The helper is now built into the launcher APK, so no DEX has to be pushed to `/data/local/tmp`.
+- Reception itself stays off until **Android / Windows** is switched on, because listening costs Wi-Fi speed.
+- If the helper is missing when **Android / Windows** is switched on, the launcher starts it first.
+
+One-time setup on the TV, after installing this version:
+
+1. Network debugging must stay on (it is how the launcher was installed).
+2. On the first start the TV asks "Allow debugging?" for the key **VibeTV@314tv**. Tick "Always allow" and press OK.
+   If nobody answers, the launcher asks again only when **Android / Windows** is switched on.
+3. Optional: `adb shell settings put global adb_allowed_connection_time 0`. Android otherwise forgets an allowed key
+   after 7 days without a connection; the launcher connects once a day to keep it, but a TV that stays unplugged
+   for more than a week would ask again.
+
+The launcher holds an ADB key that can run shell commands on this TV. It is stored in the app's private files
+and used only for the helper command and the daily keep-alive. Revoke it in Developer options ("Revoke USB
+debugging authorisations") if the TV changes hands.
+
+Not tested on the TV yet: whether network ADB answers on 127.0.0.1 after a cold boot on this firmware, the
+"Allow debugging" prompt for the launcher's key, and the helper running from the APK rather than from
+`/data/local/tmp`. Check with `adb logcat -s NeoMiracast` after a reboot.
+
 ## Version 5.8
 
 - The AirPlay window has two rows, **AirPlay** and **Android / Windows**, each with its own switch.
@@ -29,8 +54,9 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 An update installs only over an APK signed with the same key.
 
-Miracast needs a helper, started through ADB again after every power loss. It uses MediaTek libraries already
-on the TV, so it works only on similar models. See [helper/README.md](helper/README.md).
+Miracast needs a helper that runs as the shell user. From version 5.9 the launcher starts it itself through the
+TV's own network ADB (see Version 5.9). It uses MediaTek libraries already on the TV, so it works only on similar
+models. See [helper/README.md](helper/README.md).
 
 Not confirmed yet: Miracast sound, and long Miracast sessions.
 
