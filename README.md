@@ -1,0 +1,167 @@
+# VibeTV
+
+Android TV launcher with built-in screen sharing: **AirPlay** for iPhone, iPad and Mac, and **Miracast**
+for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where it has been tested.
+It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
+[android-airplay-server](https://github.com/jqssun/android-airplay-server).
+
+## Version 5.8
+
+- The AirPlay window has two rows, **AirPlay** and **Android / Windows**, each with its own switch.
+- The TV is named **314 TV** for AirPlay (`receiverName` in `AirPlayController.java`). The Miracast name is
+  the TV's own setting: `adb shell settings put global wifi_p2p_device_name "314 TV"`.
+- AirPlay asks for 4K (3840x2160, HEVC or H.264) and shows it on the TV's own video layer. A Mac was
+  received at 3322x2160.
+- A still picture is never disconnected, and leaving the viewer keeps the decoder running.
+- While a screen is being shared, AirPlay needs a second OK to switch off. Miracast switches itself off
+  after 10 minutes with nobody connected.
+
+AirPlay is open to every device on the same network; there is no PIN.
+
+## Build and install
+
+JDK 17 and Android SDK platform 34 with build-tools 34.0.0. Set `ANDROID_HOME`, then:
+
+```sh
+./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+An update installs only over an APK signed with the same key.
+
+Miracast needs a helper, started through ADB again after every power loss. It uses MediaTek libraries already
+on the TV, so it works only on similar models. See [helper/README.md](helper/README.md).
+
+Not confirmed yet: Miracast sound, and long Miracast sessions.
+
+## Licence
+
+GPLv3 for the combined work ([LICENSE](LICENSE)); CleanYourTV is MIT ([LICENSE-CleanYourTV-MIT](LICENSE-CleanYourTV-MIT)).
+Details are at the end of this file.
+
+# Notes from earlier versions
+
+Where these differ from the section above, the section above is current.
+
+Version 5.3 adds a compact **Сымсыз экран** menu for Android/Windows. Its explicit start action
+opens the TV's preinstalled privileged Kindlink/Miracast receiver (`com.mediatek.androidbox`),
+which the user confirmed reaches its waiting-for-connection screen. No Miracast implementation,
+system APK or privileged libraries are copied into this APK. Miracast-capable Windows Wi-Fi adapters
+use Win+K; compatible Android phones use Smart View/Wireless Display. Google Cast-only senders are
+not supported by this path. Starting Kindlink interrupted network ADB during this device test;
+concurrent Wi-Fi infrastructure behaviour and actual sender playback need device testing.
+
+Version 4.8 changes only Home rendering: it requests the largest real advertised ~60 Hz display
+mode, sizes generated icon cards to their focused pixel dimensions (bounded to 1024 px width), and
+avoids allocating temporary offscreen card layers for every focus animation. It never overrides
+Android's logical screen size. The tested NEO firmware advertises only 1920x1080 50/60 Hz UI modes;
+native 3840x2160 launcher output therefore cannot be promised by this APK. AirPlay is unchanged.
+In a short device test using the same twelve left/right key events, gfxinfo reported 3/74 janky
+frames before and 0/67 after, with GPU median 18 ms versus 7 ms. This is a small navigation sample,
+not a guarantee of sustained performance in every layout or workload.
+
+Version 4.3 fixes the reproduced black screen when reopening AirPlay controls after a previous
+mirror. Attaching a new viewer no longer replays the prior Surface's cached picture=true state.
+Manual button launches always open controls. Only a new incoming mirror (or the service's explicit
+show_video intent) permits fullscreen, and the current decoder must then deliver a fresh frame.
+
+Version 4.2 addresses the observed NEO boot-to-first-mirror failure: logcat showed the server
+started automatically, the viewer was opened automatically, but the AVC decoder reset with
+"Video input queue full" during its 1920x1080 → 1920x1088 output-format transition. The startup
+input budget now remains 1500 ms until a decoded picture, instead of dropping to 32 ms immediately
+after SPS/PPS input. Steady-state waits are bounded to 120 ms. Decoder input errors preserve
+parameter sets for recovery on the next IDR. Mirror negotiation now requests the viewer before
+the first video packet, and an atomic session flag prevents duplicate launches across callbacks.
+
+Version 4.1 moves receiver ownership to a foreground service, started at BOOT_COMPLETED, after package
+updates and when Home opens. Reception is enabled by default and survives closing the popup/Home.
+The popup's on/off action saves an explicit preference. No audio focus is requested during idle discovery.
+The foreground service retries startup when networking becomes available and every 15 seconds while
+not ready. Incoming H.264 data opens the viewer automatically on TVs granting the app's overlay access
+(Android's background-activity-start exemption); without that permission, open AirPlay from Home or
+the foreground notification. Installation on the user's NEO enables this access via authorised ADB.
+One IDR frame, limited to 4 MiB, is retained while the viewer Surface is being created. The source
+still needs actual cold-boot and sender-to-TV video tests to confirm device-specific behaviour.
+Earlier UI/lifecycle notes below are superseded by this version.
+
+Version 4.0 replaces the receiver page with compact controls anchored below the AirPlay button,
+over the visible Home screen. It always starts in password-free mode as **NEO AirPlay Open**.
+The previous PIN selection screen is no longer registered in the application. Devices on the same
+network can connect while these controls are open. Received video expands to fullscreen; Back/Home
+or closing the controls stops reception. A transparent TextureView keeps the launcher visible while
+waiting and supplies the hardware decoder's Surface when a sender connects. Earlier version notes
+below describe the prior UI and PIN modes, which this version supersedes.
+
+A user-requested derivative of CleanYourTV. One APK, one launcher icon, and an internal AirPlay screen.
+There is no AirScreen dependency, companion APK, automatic installer, analytics, or download at runtime.
+
+## Use
+
+Install as an update over the supplied CleanYourTV APK. Open the **AirPlay** button in Home's top bar.
+Keep that page open. On an iPhone/iPad or Mac on the same local network, select **NEO AirPlay** in
+Screen Mirroring, then enter the PIN displayed on the TV. The receiver and audio decoder run in a
+separate Android process belonging to the **same package**, not in a separately installed app.
+
+Version 3.3 adds an explicit **PIN-сіз қосылу** compatibility button after a real NEO/macOS test
+rejected the displayed PIN. This is a workaround, not a verified repair of PIN authentication.
+Selecting it restarts the receiver as **NEO AirPlay Open**, with a separate private identity and key,
+and no PIN authentication. Devices on the same network can connect in that mode. The UI displays
+this access policy and offers **PIN қорғауын қосу** to restore protection. Opening the AirPlay
+activity afresh defaults to PIN protection; open mode is not stored as a persistent preference.
+The cause of the PIN rejection and actual mirroring after this change still need device testing.
+
+Back, Home, turning AirPlay off, or leaving the page closes the listener, mDNS registrations, audio
+device, decoder and multicast lock. Return to the AirPlay page to receive again. No boot start,
+overlay permission, hidden service or ADB is required for this function.
+
+Version 3.4 requests H.264 mirroring at **1920×1080 / up to 60 fps**, plus AAC/ALAC audio. Actual
+resolution and frame rate are negotiated by the sender and depend on TV decoder and network capacity.
+The decoder requests realtime priority, a 60 fps operating rate and Android low-latency mode when
+advertised as supported. Output polling is 4 ms; when several decoded frames are ready, only the latest
+is displayed. Compressed reference frames are still all decoded. Input waits drain the output first
+and are bounded to 32 ms (96 ms at startup), replacing the previous 200/1000 ms waits.
+Performance improvements have not been measured on the physical TV. Portrait video is
+letterboxed. Direct HLS/video-URL casting, HEVC, DRM video, and background reception are not implemented.
+YaOS compatibility and actual iPhone mirroring must be tested on the TV; a successful build does not
+prove hardware decoding, network discovery or audio synchronisation on NEO U751YAEL.
+
+## Source and build
+
+The Java launcher and integration build with JDK 17, Android platform 34/build-tools 34.0.0 and Gradle 8.9:
+
+```sh
+./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease
+python3 tools/verify_package.py app/build/outputs/apk/release/app-release.apk
+```
+
+`app/src/main/jniLibs` includes the **unmodified native libraries** from jqssun's official
+[v0.0.33 release](https://github.com/jqssun/android-airplay-server/releases/tag/v0.0.33), both ARM64 and
+ARMv7. The input APK's verified SHA-256 is
+`2203dcc76ad884265e6e01c2147c917f100e93f37b91bf728bb3eed466396b32`.
+Only `.so` libraries are reused; the upstream application's UI, manifest and DEX are not included.
+These native libraries were not rebuilt locally. `native-source/` contains the upstream native
+source, build scripts, patches and licence notices at the pinned release commit
+`e347ee51ff3cb164d6e758496a428e3ab9b1df02`. Follow its README for rebuilding the native implementation.
+The source package is provided alongside the APK. `native-source/DEPENDENCY-SOURCES.md` supplies exact
+public source archive URLs for FFmpeg, Oboe and OpenSSL, which are fetched separately before a native
+rebuild. These dependencies are not needed when rebuilding the launcher using the bundled libraries.
+
+To re-extract the same libraries yourself, download `app-release.apk` from that pinned official release
+and run `python3 tools/prepare_native.py /path/to/app-release.apk`; the tool refuses any different hash.
+The APK is only a local build input. It is never installed or included as an APK inside the launcher.
+
+The integration supplies a Java JNI binding with the same class name and callback method signatures,
+uses Android NSD for discovery and MediaCodec for AVC display. Audio decoding/playout is provided by
+the upstream native audio engine. No Apple/AirScreen code or branding is copied.
+
+## Attribution and licence
+
+This combined derivative is distributed under **GPLv3** (`LICENSE`). New integration files are GPLv3.
+CleanYourTV remains copyright Gathin23 and its contributors under MIT (`LICENSE-CleanYourTV-MIT`).
+The Outfit font is SIL OFL (`FONT-LICENSE-OFL.txt`). The source archive preserves the bundled upstream
+notices and provides source/licence links for FFmpeg, OpenSSL and Oboe in the dependency manifest.
+Original CleanYourTV source commit: `ff9ed581` on the local `neo-airplay` branch.
+
+This is a separate fork, not a change proposed to upstream CleanYourTV. Its design rules
+keep networking out of the upstream launcher; this fork explicitly adds it for the user's requested
+single-APK AirPlay feature.

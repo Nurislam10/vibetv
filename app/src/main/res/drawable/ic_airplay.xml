@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Screen with a triangle rising into it: AirPlay row in the AirPlay popup. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M4,3h16a2,2 0,0 1,2 2v11a2,2 0,0 1,-2 2h-2.5v-2H20V5H4v11h2.5v2H4a2,2 0,0 1,-2 -2V5a2,2 0,0 1,2 -2zM12,13.5l6,7.5H6z" />
+</vector>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Screen with a play triangle: wireless screen (Miracast) row in the AirPlay popup. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M4,4h16a2,2 0,0 1,2 2v8h-2V6H4v11h7v2H4a2,2 0,0 1,-2 -2V6a2,2 0,0 1,2 -2zM14,13.5v7.5l6.5,-3.75z" />
+</vector>

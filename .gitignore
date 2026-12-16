@@ -1,0 +1,11 @@
+.gradle/
+/build/
+/app/build/
+/helper/out/
+local.properties
+*.apk
+*.dex
+*.keystore
+*.jks
+.DS_Store
+.idea/

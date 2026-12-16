@@ -1,0 +1,259 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+import android.content.*;
+import android.net.*;
+import android.net.wifi.p2p.*;
+import android.os.*;
+import dalvik.system.PathClassLoader;
+import java.io.*;
+import java.lang.reflect.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/** Shell-owned adapter for this TV's installed MediaTek libraries. No vendor code is bundled. */
+public final class NeoMiracast {
+    private static final String SOCKET = "neo.miracast.v1";
+    private Context context;
+    private Handler main;
+    private Object wfd, p2pVendor, audioPatch;
+    private WifiP2pManager p2p;
+    private WifiP2pManager.Channel channel;
+    private volatile String state = "OFF";
+    private int appUid;
+    private boolean enabled, connecting;
+    private int port = 7236;
+    private int listenGeneration;
+    private Object call(Object object, String method, Class<?>[] types, Object... args) throws Exception {
+        return object.getClass().getMethod(method, types).invoke(object, args);
+    }
+    private Object call(Object object, String method) throws Exception { return call(object, method, new Class<?>[0]); }
+    private void log(String text) { android.util.Log.i("NeoMiracast", text); }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length > 0) {
+            try (LocalSocket socket = new LocalSocket()) {
+                socket.connect(new LocalSocketAddress(SOCKET));
+                socket.setSoTimeout(8000);
+                socket.getOutputStream().write((args[0] + "\n").getBytes("UTF-8"));
+                System.out.println(new BufferedReader(new InputStreamReader(socket.getInputStream())).readLine());
+            }
+            return;
+        }
+        Looper.prepareMainLooper();
+        NeoMiracast helper = new NeoMiracast();
+        helper.init();
+        Looper.loop();
+    }
+    private void init() throws Exception {
+        main = new Handler(Looper.getMainLooper());
+        Class<?> thread = Class.forName("android.app.ActivityThread");
+        Object activityThread = thread.getMethod("systemMain").invoke(null);
+        Context system = (Context) thread.getMethod("getSystemContext").invoke(activityThread);
+        context = system.createPackageContext("com.android.shell", 0);
+        appUid = context.getPackageManager().getApplicationInfo("com.gathin.tvhome", 0).uid;
+        PathClassLoader loader = new PathClassLoader(
+                "/system/system_ext/app/WFDSinkTest/WFDSinkTest.apk", getClass().getClassLoader());
+        wfd = Class.forName("com.mediatek.wfdsink.MtkWfdManager", true, loader)
+                .getMethod("getInstance", Context.class).invoke(null, context);
+        Class<?> callback = Class.forName("com.mediatek.wfdsink.MtkWfdManager$MtkWfdCallback", true, loader);
+        Object listener = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{callback}, (proxy, method, values) -> {
+            if (method.getDeclaringClass() == Object.class) {
+                if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
+                if (method.getName().equals("equals")) return proxy == values[0];
+                return "NeoMiracastCallback";
+            }
+            String event = java.util.Arrays.toString(values);
+            log("WFD " + event);
+            main.post(() -> {
+                if (!enabled) return;
+                if (event.contains("PLAY-SUCCESS")) state = "PLAYING";
+                else if (event.contains("TEARDOWN") || event.contains("TERMINATE") || event.contains("RTP_ERR")) resetSession();
+            });
+            return null;
+        });
+        call(wfd, "setUpdateCallback", new Class<?>[]{callback}, listener);
+        p2p = (WifiP2pManager) context.getSystemService("wifip2p");
+        channel = p2p.initialize(context, Looper.getMainLooper(), () -> { state = "ERROR:P2P"; });
+        Class<?> vendor = Class.forName("com.mediatek.wfdsink.MtkP2pManager", true, loader);
+        p2pVendor = vendor.getMethod("getInstance", Context.class).invoke(null, context);
+        // app_process is not an ActivityManager app process and cannot register a receiver.
+        // Query P2P through the shell-authorized manager instead.
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (enabled) {
+                    p2p.requestConnectionInfo(channel, info -> {
+                        if (enabled && connecting && !info.groupFormed) resetSession();
+                    });
+                    findPeer(0);
+                }
+                main.postDelayed(this, 1000);
+            }
+        });
+        LocalServerSocket server = new LocalServerSocket(SOCKET);
+        new Thread(() -> {
+            while (true) try (LocalSocket socket = server.accept()) {
+                int uid = socket.getPeerCredentials().getUid();
+                if (uid != appUid && uid != 2000) continue;
+                socket.setSoTimeout(3000);
+                String command = new BufferedReader(new InputStreamReader(socket.getInputStream())).readLine();
+                CountDownLatch done = new CountDownLatch(1);
+                main.post(() -> {
+                    try {
+                        if ("START".equals(command)) start();
+                        else if ("STOP".equals(command)) stop();
+                    } catch (Exception error) { state = "ERROR:" + error.getClass().getSimpleName(); log(error.toString()); }
+                    finally { done.countDown(); }
+                });
+                if (!done.await(5, TimeUnit.SECONDS)) throw new IOException("Main command timed out");
+                socket.getOutputStream().write((state + "\n").getBytes("UTF-8"));
+            } catch (Exception error) { log(error.toString()); }
+        }, "NeoMiracastControl").start();
+        log("Helper ready; allowed launcher uid=" + appUid);
+    }
+    private void start() throws Exception {
+        if (enabled) return;
+        call(p2p, "setWfdSupport", new Class<?>[]{boolean.class}, true);
+        call(context.getSystemService("wifi"), "setWfdSupport", new Class<?>[]{boolean.class}, true);
+        enabled = true;
+        state = "STARTING";
+        Object started = call(wfd, "wfdClientStart");
+        if (!Integer.valueOf(0).equals(started)) throw new IOException("WFD start failed: " + started);
+        main.postDelayed(() -> { if (enabled) {
+            if (state.equals("STARTING")) state = "READY";
+            if (!connecting) listen();
+            try { log("WFD device info=" + call(p2pVendor, "getWfdDeviceInfo")); }
+            catch (Exception error) { log(error.toString()); }
+        } }, 2500);
+    }
+    /**
+     * The TV has one radio: listening for senders takes it off the router's channel. Listen 0.8 s in every 3 s,
+     * and always end a listen explicitly, or the driver stays there and the TV's Wi-Fi answers seconds late.
+     */
+    private void listen() {
+        int generation = ++listenGeneration;
+        if (enabled) pulse(generation);
+    }
+    private void pulse(int generation) {
+        if (!enabled || connecting || generation != listenGeneration) return;
+        try { call(p2pVendor, "setP2pListen"); }
+        catch (Exception error) { log(error.toString()); }
+        main.postDelayed(() -> {
+            if (generation != listenGeneration || connecting) return;
+            // A sender is joining or has joined: leave discovery alone.
+            p2p.requestConnectionInfo(channel, info -> {
+                if (generation == listenGeneration && !connecting && !info.groupFormed) endListen();
+            });
+        }, 800);
+        main.postDelayed(() -> pulse(generation), 3000);
+    }
+    private void endListen() {
+        p2p.stopPeerDiscovery(channel, new WifiP2pManager.ActionListener() {
+            @Override public void onSuccess() {}
+            @Override public void onFailure(int reason) { log("Listen end failed=" + reason); }
+        });
+    }
+    private void findPeer(int attempt) {
+        if (!enabled || connecting) return;
+        p2p.requestConnectionInfo(channel, info -> {
+            if (!enabled || connecting || !info.groupFormed) return;
+            if (!info.isGroupOwner && info.groupOwnerAddress != null) {
+                connect(info.groupOwnerAddress.getHostAddress());
+            } else {
+                // GO: the source is a P2P client, not the LAN router. Read only P2P neighbours.
+                new Thread(() -> {
+                    String address = null;
+                    try {
+                        java.lang.Process process = new ProcessBuilder("ip", "neigh", "show").start();
+                        BufferedReader input = new BufferedReader(new InputStreamReader(process.getInputStream()));
+                        String line;
+                        while ((line = input.readLine()) != null) {
+                            String[] fields = line.split("\\s+");
+                            if (line.contains(" dev p2p") && line.contains("lladdr") && fields[0].matches("[0-9.]+")) {
+                                address = fields[0]; break;
+                            }
+                        }
+                        process.destroy();
+                    } catch (Exception error) { log(error.toString()); }
+                    final String peer = address;
+                    main.post(() -> {
+                        if (!enabled) return;
+                        if (peer != null) connect(peer);
+                        else if (attempt < 30) main.postDelayed(() -> findPeer(attempt + 1), 1000);
+                        else state = "ERROR:PEER_IP";
+                    });
+                }, "NeoMiracastPeer").start();
+            }
+        });
+    }
+    private void connect(String address) {
+        if (!enabled || connecting) return;
+        connecting = true;
+        state = "CONNECTING";
+        try {
+            createAudioRoute();
+            new Thread(() -> {
+                try {
+                    Object code = call(wfd, "wfdClientRtspStart", new Class<?>[]{String.class, int.class, int.class}, address, port, 0);
+                    main.post(() -> { if (enabled) {
+                        if (Integer.valueOf(0).equals(code)) state = "PLAYING";
+                        else { state = "ERROR:RTSP"; connecting = false; }
+                    } });
+                } catch (Exception error) { main.post(() -> { state = "ERROR:RTSP"; connecting = false; }); log(error.toString()); }
+            }, "NeoMiracastRtsp").start();
+            log("RTSP requested on port " + port);
+        } catch (Exception error) { state = "ERROR:RTSP"; connecting = false; log(error.toString()); }
+    }
+    private void resetSession() {
+        connecting = false;
+        try { call(wfd, "wfdClientRtspStop"); releaseAudioRoute(); } catch (Exception error) { log(error.toString()); }
+        state = enabled ? "READY" : "OFF";
+        listen();
+    }
+    private void stop() throws Exception {
+        enabled = false;
+        connecting = false;
+        listenGeneration++;
+        endListen();
+        main.postDelayed(() -> { if (!enabled) endListen(); }, 1500);
+        call(wfd, "wfdClientRtspStop");
+        call(wfd, "wfdClientStop");
+        releaseAudioRoute();
+        p2p.removeGroup(channel, null);
+        call(p2p, "setWfdSupport", new Class<?>[]{boolean.class}, false);
+        call(context.getSystemService("wifi"), "setWfdSupport", new Class<?>[]{boolean.class}, false);
+        state = "OFF";
+    }
+    private void createAudioRoute() {
+        try {
+            Class<?> manager = android.media.AudioManager.class;
+            java.util.ArrayList<Object> ports = new java.util.ArrayList<>();
+            manager.getMethod("listAudioDevicePorts", java.util.ArrayList.class).invoke(null, ports);
+            Object audio = context.getSystemService("audio");
+            int outputs = (Integer) manager.getMethod("getDevicesForStream", int.class).invoke(audio, 3);
+            Object source = null, sink = null;
+            for (Object device : ports) {
+                int type = (Integer) call(device, "type");
+                if (type == 0x80040000) source = device;
+                else if (type > 0 && (type & outputs) != 0) sink = device;
+            }
+            if (source == null || sink == null) { log("Audio ports unavailable"); return; }
+            Class<?> config = Class.forName("android.media.AudioPortConfig");
+            Object sources = Array.newInstance(config, 1), sinks = Array.newInstance(config, 1);
+            Class<?> gain = Class.forName("android.media.AudioGainConfig");
+            Class<?>[] configTypes = {int.class, int.class, int.class, gain};
+            // The idle activeConfig may contain no sample rate/format. Build concrete PCM configs.
+            Array.set(sources, 0, call(source, "buildConfig", configTypes, 48000, 12, 1, null));
+            Array.set(sinks, 0, call(sink, "buildConfig", configTypes, 48000, 12, 1, null));
+            Object patches = Array.newInstance(Class.forName("android.media.AudioPatch"), 1);
+            Object status = manager.getMethod("createAudioPatch", patches.getClass(), sources.getClass(), sinks.getClass())
+                    .invoke(null, patches, sources, sinks);
+            audioPatch = Array.get(patches, 0);
+            log("Audio patch status=" + status);
+        } catch (Exception error) { log("Audio route: " + error); }
+    }
+    private void releaseAudioRoute() throws Exception {
+        if (audioPatch != null) {
+            android.media.AudioManager.class.getMethod("releaseAudioPatch", audioPatch.getClass()).invoke(null, audioPatch);
+            audioPatch = null;
+        }
+    }
+}

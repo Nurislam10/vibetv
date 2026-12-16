@@ -1,0 +1,21 @@
+NEO Launcher + AirPlay, v3.2 (experimental user-requested fork)
+
+Launcher: CleanYourTV, copyright Gathin23 and contributors, MIT.
+https://github.com/Gathin23/cleanyourtv
+See CleanYourTV-MIT.txt. Outfit font: SIL OFL, see Outfit-OFL.txt.
+
+AirPlay receiver: android-airplay-server, copyright jqssun and contributors, GPLv3.
+https://github.com/jqssun/android-airplay-server/tree/v0.0.33
+See GPL-3.0.txt. Combined derivative distributed under GPLv3.
+The source ZIP provided beside this APK contains all integration changes, native bridge source,
+UxPlay, libplist and openssl-cmake, plus exact source URLs for native dependencies.
+
+UxPlay: FDH2 and contributors, GPLv3; playfair and llhttp retain their own MIT notices.
+FFmpeg: FFmpeg contributors, LGPLv2.1-or-later, AAC/ALAC decoder build.
+libplist: libimobiledevice contributors, LGPLv2.1-or-later.
+OpenSSL 3.4.4: OpenSSL project, Apache-2.0.
+Oboe 1.9.3: Google and contributors, Apache-2.0.
+Android libc++: LLVM contributors, Apache-2.0 with LLVM exceptions.
+
+Full dependency source locations, original copyright notices and build details:
+native-source/DEPENDENCY-SOURCES.md in the source ZIP.
