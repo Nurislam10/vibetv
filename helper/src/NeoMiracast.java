@@ -9,7 +9,13 @@ import java.lang.reflect.*;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** Shell-owned adapter for this TV's installed MediaTek libraries. No vendor code is bundled. */
+/**
+ * Shell-owned adapter for this TV's installed MediaTek libraries. No vendor code is bundled.
+ * Built into the launcher APK too; it runs only under app_process as the shell user, never in the app,
+ * so lint's checks for app code (private APIs, Wi-Fi context) do not apply here.
+ */
+@android.annotation.SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "BlockedPrivateApi",
+        "WifiManagerLeak", "WifiManagerPotentialLeak", "WrongConstant", "MissingPermission", "DiscouragedApi"})
 public final class NeoMiracast {
     private static final String SOCKET = "neo.miracast.v1";
     private Context context;

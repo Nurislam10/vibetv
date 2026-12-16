@@ -38,6 +38,8 @@ public final class AirPlayService extends Service implements AirPlayController.L
     private String message = "Запуск…";
     private ConnectivityManager connectivity;
     private final java.util.concurrent.ExecutorService miracastIo = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService helperIo = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private int helperTries;
     private boolean miracastShowing;
     private boolean destroyed;
     private String miracastState = "UNAVAILABLE";
@@ -77,6 +79,31 @@ public final class AirPlayService extends Service implements AirPlayController.L
             });
         }
     };
+    /**
+     * After a power loss nothing runs the Miracast helper. Start it through the TV's own ADB: a few tries while
+     * adbd comes up, and none after the TV said no, so a declined prompt does not come back at every boot.
+     * Reception itself stays off until someone switches Android / Windows on (it costs Wi-Fi speed).
+     */
+    private final Runnable helperStart = new Runnable() {
+        @Override public void run() {
+            helperIo.execute(() -> {
+                com.gathin.tvhome.miracast.HelperStarter.Outcome outcome =
+                        com.gathin.tvhome.miracast.HelperStarter.ensureRunning(AirPlayService.this, 90_000);
+                Log.i("NeoMiracast", "Helper at service start: " + outcome);
+                main.post(() -> {
+                    if (!destroyed && outcome != com.gathin.tvhome.miracast.HelperStarter.Outcome.RUNNING
+                            && outcome != com.gathin.tvhome.miracast.HelperStarter.Outcome.NOT_ALLOWED
+                            && ++helperTries < 6) main.postDelayed(this, 20_000);
+                });
+            });
+        }
+    };
+    private final Runnable helperKeepAlive = new Runnable() {
+        @Override public void run() {
+            helperIo.execute(() -> com.gathin.tvhome.miracast.HelperStarter.keepAlive(AirPlayService.this));
+            main.postDelayed(this, 24 * 60 * 60_000L);
+        }
+    };
     private final Runnable retry = new Runnable() {
         @Override public void run() {
             if (enabled && !ready) controller.start(false);
@@ -114,6 +141,8 @@ public final class AirPlayService extends Service implements AirPlayController.L
         catch (RuntimeException unavailable) { Log.w("NeoAirPlay", "Network callback unavailable", unavailable); }
         main.postDelayed(retry, 15000);
         main.post(miracastPoll);
+        main.postDelayed(helperStart, 8000);
+        main.postDelayed(helperKeepAlive, 24 * 60 * 60_000L);
     }
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (enabled) controller.start(false);
@@ -189,6 +218,7 @@ public final class AirPlayService extends Service implements AirPlayController.L
         unregisterReceiver(statusRequests);
         main.removeCallbacksAndMessages(null);
         miracastIo.shutdownNow();
+        helperIo.shutdownNow();
         try { if (connectivity != null) connectivity.unregisterNetworkCallback(networks); }
         catch (RuntimeException ignored) {}
         screen = null;

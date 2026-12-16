@@ -11,8 +11,8 @@ android {
         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.gathin.tvhome')
         minSdk 26
         targetSdk 34
-        versionCode 35
-        versionName '5.8-314tv'
+        versionCode 36
+        versionName '5.9-314tv'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
     }
 
@@ -33,6 +33,12 @@ android {
             // leaving it out saves about 14 KB of every install.
             excludes += ['kotlin/**', 'META-INF/*.version', 'META-INF/*.kotlin_module', 'DebugProbesKt.bin']
         }
+    }
+
+    // The Miracast helper (helper/src) rides in this APK: HelperStarter runs it as the shell user with
+    // CLASSPATH=<this APK>, so after a power loss no DEX has to be pushed from a computer.
+    sourceSets {
+        main { java.srcDirs += '../helper/src' }
     }
 
     compileOptions {
