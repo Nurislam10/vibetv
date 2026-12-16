@@ -1,0 +1,42 @@
+# Builds the launcher APK on GitHub, so no Android SDK is needed on the computer that installs it.
+# Download it from the run's Artifacts section and install with `adb install -r`.
+name: APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      # An update installs only over an APK signed with the same key. The release build is signed with the
+      # debug key, so put the key that signed the APK already on the TV in the DEBUG_KEYSTORE_B64 secret
+      # (base64 of ~/.android/debug.keystore). Without it, this run signs with a new key of its own.
+      - name: Debug key from secret
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Signing with the debug key from DEBUG_KEYSTORE_B64"
+          else
+            echo "::warning::No DEBUG_KEYSTORE_B64 secret: this APK will not install over one signed elsewhere"
+          fi
+      - run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+      - run: mv app/build/outputs/apk/release/app-release.apk vibetv-${{ github.ref_name }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibetv-apk
+          path: vibetv-*.apk
