@@ -18,8 +18,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      # GitHub's Ubuntu runner already has an Android SDK in $ANDROID_HOME; add the exact versions the build names.
+      - run: |
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          yes | "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
       # An update installs only over an APK signed with the same key. The release build is signed with the
       # debug key, so put the key that signed the APK already on the TV in the DEBUG_KEYSTORE_B64 secret
       # (base64 of ~/.android/debug.keystore). Without it, this run signs with a new key of its own.
