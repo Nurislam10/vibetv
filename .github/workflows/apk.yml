@@ -23,10 +23,18 @@ jobs:
           SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
           yes | "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" >/dev/null
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-      # An update installs only over an APK signed with the same key. The release build is signed with the
-      # debug key, so put the key that signed the APK already on the TV in the DEBUG_KEYSTORE_B64 secret
-      # (base64 of ~/.android/debug.keystore). Without it, this run signs with a new key of its own.
+      # An update installs only over an APK signed with the same key, and the release build is signed with the
+      # debug key. Keep the key the first run made in the Actions cache, so later runs install over each other.
+      # The cache is dropped after 7 days unused; the DEBUG_KEYSTORE_B64 secret (base64 of a debug.keystore),
+      # when set, wins and never expires.
+      - name: Debug key from cache
+        id: key-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: vibetv-debug-keystore-v1
       - name: Debug key from secret
+        id: secret
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
@@ -34,10 +42,21 @@ jobs:
             mkdir -p ~/.android
             printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
             echo "Signing with the debug key from DEBUG_KEYSTORE_B64"
+            echo "used=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::No DEBUG_KEYSTORE_B64 secret: this APK will not install over one signed elsewhere"
+            echo "::warning::No DEBUG_KEYSTORE_B64 secret: signing with the cached key, or a new one on a cache miss"
           fi
       - run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+      - name: Keep the debug key for the next run
+        if: steps.key-cache.outputs.cache-hit != 'true' && steps.secret.outputs.used != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: vibetv-debug-keystore-v1
+      - name: Signing certificate (compare with the TV's)
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/34.0.0/apksigner)
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -i "SHA-256"
       - run: mv app/build/outputs/apk/release/app-release.apk vibetv-${{ github.ref_name }}.apk
       - uses: actions/upload-artifact@v4
         with:

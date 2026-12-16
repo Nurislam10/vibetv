@@ -56,8 +56,10 @@ public final class NeoMiracast {
         Context system = (Context) thread.getMethod("getSystemContext").invoke(activityThread);
         context = system.createPackageContext("com.android.shell", 0);
         appUid = context.getPackageManager().getApplicationInfo("com.gathin.tvhome", 0).uid;
+        // Parent: the boot class loader, not ours. Run from the launcher APK, our loader holds the launcher's
+        // shrunk androidx classes, and parent-first lookup would hand those to MediaTek's code instead of its own.
         PathClassLoader loader = new PathClassLoader(
-                "/system/system_ext/app/WFDSinkTest/WFDSinkTest.apk", getClass().getClassLoader());
+                "/system/system_ext/app/WFDSinkTest/WFDSinkTest.apk", ClassLoader.getSystemClassLoader().getParent());
         wfd = Class.forName("com.mediatek.wfdsink.MtkWfdManager", true, loader)
                 .getMethod("getInstance", Context.class).invoke(null, context);
         Class<?> callback = Class.forName("com.mediatek.wfdsink.MtkWfdManager$MtkWfdCallback", true, loader);
