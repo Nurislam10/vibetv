@@ -46,7 +46,17 @@ jobs:
           else
             echo "::warning::No DEBUG_KEYSTORE_B64 secret: signing with the cached key, or a new one on a cache miss"
           fi
-      - run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+      # Make the key ourselves when neither the cache nor the secret gave one, at the path the build reads
+      # (ANDROID_USER_HOME), so the cache step below has a file to keep.
+      - name: New debug key on a cache miss
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -alias androiddebugkey \
+              -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+      - run: ANDROID_USER_HOME="$HOME/.android" ./gradlew --no-daemon testReleaseUnitTest assembleRelease
       - name: Keep the debug key for the next run
         if: steps.key-cache.outputs.cache-hit != 'true' && steps.secret.outputs.used != 'true'
         uses: actions/cache/save@v4
