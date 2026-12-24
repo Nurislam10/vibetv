@@ -46,7 +46,8 @@ jobs:
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/34.0.0/apksigner)
           "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -i "SHA-256"
-      - run: mv app/build/outputs/apk/release/app-release.apk vibetv-${{ github.ref_name }}.apk
+      # A branch name may hold slashes, which a file name cannot.
+      - run: mv app/build/outputs/apk/release/app-release.apk "vibetv-${GITHUB_REF_NAME//\//-}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: vibetv-apk
