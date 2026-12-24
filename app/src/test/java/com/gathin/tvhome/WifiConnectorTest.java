@@ -28,4 +28,19 @@ public class WifiConnectorTest {
     @Test public void hexIsUtf8() {
         assertEquals("4120d0af", WifiConnector.hex("A Я"));
     }
+
+    @Test public void backOnTheOldNetworkMeansNotFound() {
+        WifiConnector.Progress p = new WifiConnector.Progress("new", "old");
+        assertEquals(WifiConnector.Result.WAITING, p.next("\"old\"", false));   // not left yet
+        assertEquals(WifiConnector.Result.WAITING, p.next(null, false));
+        assertEquals(WifiConnector.Result.NOT_FOUND, p.next("\"old\"", false));
+    }
+
+    @Test public void onlyARefusalIsAWrongPassword() {
+        WifiConnector.Progress p = new WifiConnector.Progress("new", "old");
+        p.next(null, false);
+        assertEquals(WifiConnector.Result.WRONG_PASSWORD, p.next("\"old\"", true));
+        assertEquals(WifiConnector.Result.CONNECTED, p.next("\"new\"", false));
+        assertEquals(WifiConnector.Result.WAITING, new WifiConnector.Progress("new", null).next(null, false));
+    }
 }

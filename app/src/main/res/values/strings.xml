@@ -7,13 +7,14 @@
     <string name="network_permission">Allow precise location to display Wi-Fi network names.</string>
     <string name="network_refresh">Refresh</string>
     <string name="network_password">Enter the Wi-Fi password</string>
-    <string name="network_password_wrong">Could not connect. Check the password.</string>
+    <string name="network_password_wrong">Wrong password</string>
+    <string name="network_not_found">The TV cannot see this network now. The signal may be weak.</string>
     <string name="network_password_hint">At least 8 characters</string>
     <string name="network_connect">Connect</string>
     <string name="network_cancel">Cancel</string>
     <string name="network_connecting">Connecting to %1$s…</string>
     <string name="network_connected">Connected to %1$s</string>
-    <string name="network_failed">Could not connect to %1$s</string>
+    <string name="network_failed">Could not connect</string>
     <string name="network_use_settings">Connect to this network in the TV settings</string>
     <string name="network_close">Close</string>
     <string name="app_uninstall">Uninstall app</string>

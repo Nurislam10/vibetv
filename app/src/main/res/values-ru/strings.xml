@@ -3,13 +3,14 @@
     <string name="network_scanning">Пока нет сетей. Нажмите «Обновить».</string>
     <string name="network_permission">Для названий Wi-Fi разрешите точное местоположение.</string>
     <string name="network_password">Введите пароль Wi-Fi</string>
-    <string name="network_password_wrong">Не удалось подключиться. Проверьте пароль.</string>
+    <string name="network_password_wrong">Неверный пароль</string>
+    <string name="network_not_found">Телевизор сейчас не видит эту сеть. Возможно, слабый сигнал.</string>
     <string name="network_password_hint">Не менее 8 символов</string>
     <string name="network_connect">Подключить</string>
     <string name="network_cancel">Отмена</string>
     <string name="network_connecting">Подключение к %1$s…</string>
     <string name="network_connected">Подключено к %1$s</string>
-    <string name="network_failed">Не удалось подключиться к %1$s</string>
+    <string name="network_failed">Не удалось подключиться</string>
     <string name="network_use_settings">Подключите эту сеть в настройках телевизора</string>
     <string name="network_refresh">Обновить</string>
     <string name="network_close">Закрыть</string>
