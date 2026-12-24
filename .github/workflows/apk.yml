@@ -1,0 +1,75 @@
+# Builds the launcher APK on GitHub, so no Android SDK is needed on the computer that installs it.
+# Download it from the run's Artifacts section and install with `adb install -r`.
+name: APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      # GitHub's Ubuntu runner already has an Android SDK in $ANDROID_HOME; add the exact versions the build names.
+      - run: |
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          yes | "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+      # An update installs only over an APK signed with the same key, and the release build is signed with the
+      # debug key. Keep the key the first run made in the Actions cache, so later runs install over each other.
+      # The cache is dropped after 7 days unused; the DEBUG_KEYSTORE_B64 secret (base64 of a debug.keystore),
+      # when set, wins and never expires.
+      - name: Debug key from cache
+        id: key-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: vibetv-debug-keystore-v1
+      - name: Debug key from secret
+        id: secret
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Signing with the debug key from DEBUG_KEYSTORE_B64"
+            echo "used=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No DEBUG_KEYSTORE_B64 secret: signing with the cached key, or a new one on a cache miss"
+          fi
+      # Make the key ourselves when neither the cache nor the secret gave one, at the path the build reads
+      # (ANDROID_USER_HOME), so the cache step below has a file to keep.
+      - name: New debug key on a cache miss
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -alias androiddebugkey \
+              -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+      - run: ANDROID_USER_HOME="$HOME/.android" ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+      - name: Keep the debug key for the next run
+        if: steps.key-cache.outputs.cache-hit != 'true' && steps.secret.outputs.used != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: vibetv-debug-keystore-v1
+      - name: Signing certificate (compare with the TV's)
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/34.0.0/apksigner)
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -i "SHA-256"
+      # A branch name may hold slashes, which a file name cannot.
+      - run: mv app/build/outputs/apk/release/app-release.apk "vibetv-${GITHUB_REF_NAME//\//-}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibetv-apk
+          path: vibetv-*.apk

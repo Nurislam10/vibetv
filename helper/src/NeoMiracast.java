@@ -9,7 +9,13 @@ import java.lang.reflect.*;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** Shell-owned adapter for this TV's installed MediaTek libraries. No vendor code is bundled. */
+/**
+ * Shell-owned adapter for this TV's installed MediaTek libraries. No vendor code is bundled.
+ * Built into the launcher APK too; it runs only under app_process as the shell user, never in the app,
+ * so lint's checks for app code (private APIs, Wi-Fi context) do not apply here.
+ */
+@android.annotation.SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "BlockedPrivateApi",
+        "WifiManagerLeak", "WifiManagerPotentialLeak", "WrongConstant", "MissingPermission", "DiscouragedApi"})
 public final class NeoMiracast {
     private static final String SOCKET = "neo.miracast.v1";
     private Context context;
@@ -50,8 +56,10 @@ public final class NeoMiracast {
         Context system = (Context) thread.getMethod("getSystemContext").invoke(activityThread);
         context = system.createPackageContext("com.android.shell", 0);
         appUid = context.getPackageManager().getApplicationInfo("com.gathin.tvhome", 0).uid;
+        // Parent: the boot class loader, not ours. Run from the launcher APK, our loader holds the launcher's
+        // shrunk androidx classes, and parent-first lookup would hand those to MediaTek's code instead of its own.
         PathClassLoader loader = new PathClassLoader(
-                "/system/system_ext/app/WFDSinkTest/WFDSinkTest.apk", getClass().getClassLoader());
+                "/system/system_ext/app/WFDSinkTest/WFDSinkTest.apk", ClassLoader.getSystemClassLoader().getParent());
         wfd = Class.forName("com.mediatek.wfdsink.MtkWfdManager", true, loader)
                 .getMethod("getInstance", Context.class).invoke(null, context);
         Class<?> callback = Class.forName("com.mediatek.wfdsink.MtkWfdManager$MtkWfdCallback", true, loader);

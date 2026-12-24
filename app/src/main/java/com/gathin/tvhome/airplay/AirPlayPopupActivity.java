@@ -120,16 +120,25 @@ public final class AirPlayPopupActivity extends Activity
         if (miracastBusy) return;
         miracastBusy = true;
         new Thread(() -> {
-            boolean on = MiracastState.on(com.gathin.tvhome.miracast.MiracastClient.command("STATUS"));
+            String status = com.gathin.tvhome.miracast.MiracastClient.command("STATUS");
+            boolean on = MiracastState.on(status);
             runOnUiThread(() -> showMiracast(on ? "OFF" : "STARTING", true));
+            com.gathin.tvhome.miracast.HelperStarter.Outcome helper = com.gathin.tvhome.miracast.HelperStarter.Outcome.RUNNING;
+            if (!on && status.equals("UNAVAILABLE")) {
+                // No helper yet (power loss, or the boot start was declined): start it now. The TV may ask once.
+                runOnUiThread(() -> miracastHint.setText("Көмекші іске қосылуда…"));
+                helper = com.gathin.tvhome.miracast.HelperStarter.ensureRunning(this, 60_000);
+            }
+            final boolean notAllowed = helper == com.gathin.tvhome.miracast.HelperStarter.Outcome.NOT_ALLOWED;
             String result = com.gathin.tvhome.miracast.MiracastClient.command(on ? "STOP" : "START");
             runOnUiThread(() -> {
                 miracastBusy = false;
                 if (isFinishing() || isDestroyed()) return;
                 if (service != null) service.miracastState(result);
                 showMiracast(result, true);
-                if (result.equals("UNAVAILABLE")) android.widget.Toast.makeText(this,
-                        "Қабылдағыш қолжетімсіз: көмекшіні ADB арқылы іске қосу керек", android.widget.Toast.LENGTH_LONG).show();
+                if (result.equals("UNAVAILABLE")) android.widget.Toast.makeText(this, notAllowed
+                        ? "Отладкаға рұқсат жоқ: теледидар сұрағанда «Всегда разрешать» белгілеп, OK басыңыз"
+                        : "Қабылдағыш қолжетімсіз: көмекшіні ADB арқылы іске қосу керек", android.widget.Toast.LENGTH_LONG).show();
             });
         }, "NeoMiracastToggle").start();
     }

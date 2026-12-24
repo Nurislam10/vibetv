@@ -46,6 +46,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.UserManager;
 import android.provider.Settings;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -97,7 +98,9 @@ import java.util.Set;
 public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void attachBaseContext(android.content.Context base) {
-        super.attachBaseContext(LauncherLocale.wrap(base));   // locale
+        // The locale is in the settings, which cannot be read before the unlock (see waitForUnlock).
+        attachedUnlocked = base.getSystemService(UserManager.class).isUserUnlocked();
+        super.attachBaseContext(attachedUnlocked ? LauncherLocale.wrap(base) : base);   // locale
     }
 
 
@@ -418,9 +421,34 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private java.util.Map<Integer, String> homeAppKeys = java.util.Collections.emptyMap();
 
+    /**
+     * Set while this Home is only a black screen waiting for the user's storage to unlock at power-on. Android
+     * chooses Home before that, among directBootAware activities only: without the flag Yandex TV's home, which
+     * has it, opened at every power-on and stayed. Settings, themes and tiles are all in the locked storage, so
+     * nothing below may run until then; the unlock (moments later, there is no PIN) rebuilds the activity.
+     */
+    private BroadcastReceiver unlockReceiver;
+    private boolean attachedUnlocked;
+
+    private boolean waitForUnlock() {
+        if (attachedUnlocked) return false;
+        unlockReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) { leaveUnlockWait(); }
+        };
+        registerReceiver(unlockReceiver, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
+        // The unlock may have happened between the check and the registration.
+        if (getSystemService(UserManager.class).isUserUnlocked()) handler.post(this::leaveUnlockWait);
+        return true;
+    }
+
+    private void leaveUnlockWait() {
+        if (!isFinishing() && !isDestroyed() && !isChangingConfigurations()) recreate();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (waitForUnlock()) return;
         preferNative60Hz();
         com.gathin.tvhome.airplay.AirPlayService.ensureStarted(this);
         setContentView(R.layout.activity_main);
@@ -971,6 +999,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (unlockReceiver != null) return;
         if (openLauncherSettingsIfAsked(intent)) return;
         if (openInputsIfAsked(intent)) return;
         if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
@@ -990,6 +1019,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onStart() {
         super.onStart();
+        if (unlockReceiver != null) return;
         stopped = false;
         started = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1004,6 +1034,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
+        if (unlockReceiver != null) return;
         resumed = true;
         sendBroadcast(new Intent(com.gathin.tvhome.airplay.AirPlayService.REQUEST_STATUS).setPackage(getPackageName()));
         // A festival that started or ended while Home was in the background: rebuild with or without it.
@@ -1075,6 +1106,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (unlockReceiver != null) return;
         if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK
                 && data != null && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) {
             getIntent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true);
@@ -1207,6 +1239,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
+        if (unlockReceiver != null) return;
         restartIdleClock();
     }
 
@@ -1218,6 +1251,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
+        if (unlockReceiver != null) return;
         resumed = false;
         root.removeCallbacks(showIdleClock);
         endReorder();   // Home or another app while reordering keeps the order so far
@@ -1243,6 +1277,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onStop() {
         super.onStop();
+        if (unlockReceiver != null) return;
         started = false;
         unregisterReceiver(timeReceiver);
         handler.removeCallbacks(clockCheck);
@@ -1258,6 +1293,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        if (unlockReceiver != null) return;
         // RUNNING_LOW and CRITICAL also arrive while Home is visible when an accessibility service keeps the
         // process in the foreground; never blank the screen the owner is looking at.
         if (!MemoryTrimPolicy.shouldRelease(level, started)) return;
@@ -1275,6 +1311,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (unlockReceiver != null) return;
         if (hasFocus) {
             startPendingSettingsReorder();
             if (libraryFocusPending && appLibrary == null) focusLibrary();
@@ -1285,6 +1322,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (unlockReceiver != null) {
+            unregisterReceiver(unlockReceiver);
+            return;
+        }
         if (airPlayStatusRegistered) unregisterReceiver(airPlayStatus);
         if (gameDay != null) gameDay.shutdown();
         unregisterReceiver(packageReceiver);
@@ -1330,6 +1371,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (unlockReceiver != null) return super.dispatchKeyEvent(event);
         // Vendor keys (TCL Netflix button, 4062) never reach the key services, only the focused window.
         if (event.getKeyCode() >= 1000 && RemoteKeys.handle(this, event, homeAppKeys.get(event.getKeyCode()), null)) return true;
         if (handleSettingsKey(event)) return true;
