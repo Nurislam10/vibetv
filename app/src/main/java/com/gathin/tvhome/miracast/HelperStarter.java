@@ -51,11 +51,15 @@ public final class HelperStarter {
         synchronized (LOCK) { run(context, "true", 0); }
     }
 
-    /** The README's command, with the APK as the class path; setsid keeps it alive after the stream closes. */
+    /**
+     * The README's command, with the APK as the class path. adbd runs it on a terminal and hangs that up as soon
+     * as this shell exits, which can kill the child before nohup or setsid has taken effect. So ignore SIGHUP
+     * first (the child inherits that), and give it a second to detach.
+     */
     static String command(String apk) {
         String run = "app_process /system/bin NeoMiracast >neo-miracast.log 2>&1 </dev/null &";
-        return "cd /data/local/tmp && export CLASSPATH='" + apk + "' && "
-                + "if command -v setsid >/dev/null; then setsid nohup " + run + " else nohup " + run + " fi; echo started";
+        return "trap '' HUP; cd /data/local/tmp && export CLASSPATH='" + apk + "' && "
+                + "if command -v setsid >/dev/null; then setsid nohup " + run + " else nohup " + run + " fi; sleep 1; echo started";
     }
 
     private static Outcome run(Context context, String command, int approvalMs) {
