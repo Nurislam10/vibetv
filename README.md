@@ -22,14 +22,9 @@ One-time setup on the TV, after installing this version:
    after 7 days without a connection; the launcher connects once a day to keep it, but a TV that stays unplugged
    for more than a week would ask again.
 
-Yandex TV opens its own home screen at power-on, even when VibeTV is the default Home. To go to VibeTV without
-disabling Yandex, turn on the Home helper once over ADB (again after every reinstall or update):
-
-    adb shell settings put secure enabled_accessibility_services com.gathin.tvhome/.HomeKeyService
-    adb shell settings put secure accessibility_enabled 1
-
-The first command replaces the list, so add the helper to the existing value with a colon if other services are on.
-Yandex's home screen then always gives way to VibeTV (`stock_home_redirect` in `config.xml`).
+Yandex TV's home starts at power-on before the user's storage is unlocked, when only apps marked for it may open.
+VibeTV is marked too (`directBootAware`), so that as the default Home it can open first with Yandex left enabled.
+HomeKeyService cannot do this there: Yandex's system app takes other accessibility services off the list.
 
 The launcher holds an ADB key that can run shell commands on this TV. It is stored in the app's private files
 and used only for the helper command and the daily keep-alive. Revoke it in Developer options ("Revoke USB
