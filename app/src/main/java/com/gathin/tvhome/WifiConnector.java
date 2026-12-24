@@ -1,20 +1,24 @@
 package com.gathin.tvhome;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.wifi.ScanResult;
 import android.net.wifi.SupplicantState;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.SystemClock;
 import android.text.Editable;
-import android.text.InputFilter;
-import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
-import android.widget.Button;
 import android.widget.EditText;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.gathin.tvhome.miracast.HelperStarter;
@@ -97,33 +101,49 @@ final class WifiConnector {
     }
 
     private static void askPassword(Activity activity, String ssid, boolean again, String previousSsid) {
-        EditText field = new EditText(activity);
-        field.setSingleLine(true);
-        // Visible: it is typed with a remote, letter by letter. This type also keeps the keyboard from learning it.
-        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(63)});
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(activity.getString(again ? R.string.network_password_wrong : R.string.network_password, ssid))
-                .setView(field)
-                .setPositiveButton(R.string.network_connect, (d, which) ->
-                        attempt(activity, ssid, field.getText().toString(), Security.PASSWORD, previousSsid))
-                .setNegativeButton(R.string.network_cancel, null)
-                .create();
-        dialog.show();
-        Button connect = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        connect.setEnabled(false);
+        // Home's own glass panel, high enough that the TV's keyboard does not cover it.
+        Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
+        dialog.setContentView(R.layout.dialog_wifi_password);
+        Window window = dialog.getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setLayout(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT);
+        window.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        WindowManager.LayoutParams place = window.getAttributes();
+        place.y = (int) (76 * activity.getResources().getDisplayMetrics().density);
+        place.dimAmount = 0.6f;
+        window.setAttributes(place);
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        ((TextView) dialog.findViewById(R.id.title)).setText(ssid);
+        TextView message = dialog.findViewById(R.id.message);
+        message.setText(again ? R.string.network_password_wrong : R.string.network_password);
+        if (again) message.setTextColor(0xFFFFB4A8);
+        // The password stays visible: it is typed with a remote, letter by letter.
+        EditText field = dialog.findViewById(R.id.password);
+        View connect = dialog.findViewById(R.id.connect);
+        connect.setOnClickListener(v -> {
+            dialog.dismiss();
+            attempt(activity, ssid, field.getText().toString(), Security.PASSWORD, previousSsid);
+        });
+        dialog.findViewById(R.id.cancel).setOnClickListener(v -> dialog.dismiss());
+        setReady(connect, false);
         field.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable text) { connect.setEnabled(validPassword(text.toString())); }
+            @Override public void afterTextChanged(Editable text) { setReady(connect, validPassword(text.toString())); }
         });
         field.setOnEditorActionListener((view, action, event) -> {
             if (action == EditorInfo.IME_ACTION_DONE && connect.isEnabled()) connect.performClick();
             return false;
         });
+        dialog.show();
         field.requestFocus();
+    }
+
+    private static void setReady(View button, boolean ready) {
+        button.setEnabled(ready);
+        button.setFocusable(ready);
+        button.setAlpha(ready ? 1f : 0.4f);
     }
 
     /** password null: a saved or open network. A failed attempt goes back to the network that was connected. */
