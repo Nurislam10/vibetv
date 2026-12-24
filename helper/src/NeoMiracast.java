@@ -18,6 +18,8 @@ import java.util.concurrent.TimeUnit;
         "WifiManagerLeak", "WifiManagerPotentialLeak", "WrongConstant", "MissingPermission", "DiscouragedApi"})
 public final class NeoMiracast {
     private static final String SOCKET = "neo.miracast.v1";
+    /** HelperStarter replaces an idle helper that answers anything else. Raise both when the commands change. */
+    private static final String VERSION = "V2";
     private Context context;
     private Handler main;
     private Object wfd, p2pVendor, audioPatch;
@@ -102,7 +104,12 @@ public final class NeoMiracast {
                 int uid = socket.getPeerCredentials().getUid();
                 if (uid != appUid && uid != 2000) continue;
                 socket.setSoTimeout(3000);
-                String command = new BufferedReader(new InputStreamReader(socket.getInputStream())).readLine();
+                String command = new BufferedReader(new InputStreamReader(socket.getInputStream(), "UTF-8")).readLine();
+                if ("VERSION".equals(command) || command != null && command.startsWith("WIFI_")) {
+                    String reply = "VERSION".equals(command) ? VERSION : wifi(command.split(" "));
+                    socket.getOutputStream().write((reply + "\n").getBytes("UTF-8"));
+                    continue;
+                }
                 CountDownLatch done = new CountDownLatch(1);
                 main.post(() -> {
                     try {
@@ -116,6 +123,74 @@ public final class NeoMiracast {
             } catch (Exception error) { log(error.toString()); }
         }, "NeoMiracastControl").start();
         log("Helper ready; allowed launcher uid=" + appUid);
+    }
+    /** The network the last WIFI_CONNECT added, or null when it was saved before. */
+    private String addedSsid;
+    /**
+     * Wi-Fi for the launcher's own network list; an ordinary app may not switch networks, the shell user may.
+     * WIFI_SAVED: "WIFI_OK" and the saved SSIDs. WIFI_CONNECT ssid [passphrase]: starts connecting; without a
+     * passphrase it uses the saved network, or an open one. WIFI_UNDO [ssid]: forgets a network that WIFI_CONNECT
+     * added and goes back to ssid. SSIDs and passphrases are hex. Never log the arguments: one is a password.
+     */
+    @SuppressWarnings("deprecation")
+    private String wifi(String[] args) {
+        try {
+            Object wifi = context.getSystemService("wifi");
+            java.util.Map<String, Integer> saved = new java.util.LinkedHashMap<>();
+            for (Object item : (java.util.List<?>) call(wifi, "getConfiguredNetworks")) {
+                android.net.wifi.WifiConfiguration network = (android.net.wifi.WifiConfiguration) item;
+                if (network.SSID != null && network.SSID.startsWith("\"") && network.SSID.length() > 2)
+                    saved.put(network.SSID.substring(1, network.SSID.length() - 1), network.networkId);
+            }
+            Class<?> listener = Class.forName("android.net.wifi.WifiManager$ActionListener");
+            if (args[0].equals("WIFI_SAVED")) {
+                StringBuilder reply = new StringBuilder("WIFI_OK");
+                for (String ssid : saved.keySet()) reply.append(' ').append(hex(ssid));
+                return reply.toString();
+            }
+            if (args[0].equals("WIFI_CONNECT")) {
+                String ssid = unhex(args[1]);
+                Integer id = saved.get(ssid);
+                addedSsid = id == null ? ssid : null;
+                if (id != null && args.length < 3) {
+                    call(wifi, "connect", new Class<?>[]{int.class, listener}, id, null);
+                    return "WIFI_OK";
+                }
+                android.net.wifi.WifiConfiguration network = new android.net.wifi.WifiConfiguration();
+                network.SSID = "\"" + ssid + "\"";
+                if (args.length < 3) {
+                    network.allowedKeyManagement.set(android.net.wifi.WifiConfiguration.KeyMgmt.NONE);
+                } else {
+                    network.allowedKeyManagement.set(android.net.wifi.WifiConfiguration.KeyMgmt.WPA_PSK);
+                    network.preSharedKey = "\"" + unhex(args[2]) + "\"";
+                }
+                call(wifi, "connect", new Class<?>[]{android.net.wifi.WifiConfiguration.class, listener}, network, null);
+                return "WIFI_OK";
+            }
+            if (args[0].equals("WIFI_UNDO")) {
+                Integer added = addedSsid == null ? null : saved.get(addedSsid);
+                addedSsid = null;
+                if (added != null) call(wifi, "forget", new Class<?>[]{int.class, listener}, added, null);
+                Integer back = args.length > 1 ? saved.get(unhex(args[1])) : null;
+                if (back != null) call(wifi, "connect", new Class<?>[]{int.class, listener}, back, null);
+                return "WIFI_OK";
+            }
+            return "WIFI_ERROR";
+        } catch (Exception error) {
+            Throwable cause = error instanceof InvocationTargetException ? error.getCause() : error;
+            log("Wi-Fi " + args[0] + ": " + cause.getClass().getName());
+            return "WIFI_ERROR";
+        }
+    }
+    private static String hex(String text) throws IOException {
+        StringBuilder out = new StringBuilder();
+        for (byte b : text.getBytes("UTF-8")) out.append(String.format("%02x", b));
+        return out.toString();
+    }
+    private static String unhex(String hex) throws IOException {
+        byte[] out = new byte[hex.length() / 2];
+        for (int i = 0; i < out.length; i++) out[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+        return new String(out, "UTF-8");
     }
     private void start() throws Exception {
         if (enabled) return;
