@@ -30,9 +30,9 @@ The launcher holds an ADB key that can run shell commands on this TV. It is stor
 and used only for the helper command and the daily keep-alive. Revoke it in Developer options ("Revoke USB
 debugging authorisations") if the TV changes hands.
 
-Not tested on the TV yet: whether network ADB answers on 127.0.0.1 after a cold boot on this firmware, the
-"Allow debugging" prompt for the launcher's key, and the helper running from the APK rather than from
-`/data/local/tmp`. Check with `adb logcat -s NeoMiracast` after a reboot.
+Tested on the TV (5.9.3, 2026-12-24): after a power cut VibeTV opened by itself and started the helper from its own
+APK over 127.0.0.1. This firmware (`ro.adb.secure=0`) never showed the "Allow debugging" prompt. Not tested there:
+mirroring a phone or Windows screen with this version.
 
 ## Version 5.8
 
