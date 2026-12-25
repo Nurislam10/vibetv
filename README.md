@@ -5,6 +5,13 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.10.4
+
+- Miracast: a sender can connect again after it disconnects. Before, the helper went straight back to the old,
+  already dead Wi-Fi Direct link, waited there for up to two minutes, and then stopped the next good session.
+  It now drops the old link, stays visible to senders, and never lets a waiting connection block its commands.
+  Checked with unit tests that replay the TV's log; not tried on the TV yet.
+
 ## Version 5.9
 
 - The Miracast helper starts by itself. After a power loss the launcher connects to the TV's own network ADB

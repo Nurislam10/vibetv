@@ -19,15 +19,14 @@ import java.util.concurrent.TimeUnit;
 public final class NeoMiracast {
     private static final String SOCKET = "neo.miracast.v1";
     /** HelperStarter replaces an idle helper that answers anything else. Raise both when the commands change. */
-    private static final String VERSION = "V2";
+    private static final String VERSION = "V3";
     private Context context;
     private Handler main;
     private Object wfd, p2pVendor, audioPatch;
     private WifiP2pManager p2p;
     private WifiP2pManager.Channel channel;
-    private volatile String state = "OFF";
     private int appUid;
-    private boolean enabled, connecting;
+    private final MiracastSession session = new MiracastSession(new TvCalls());
     private int port = 7236;
     private int listenGeneration;
     private Object call(Object object, String method, Class<?>[] types, Object... args) throws Exception {
@@ -73,29 +72,23 @@ public final class NeoMiracast {
             }
             String event = java.util.Arrays.toString(values);
             log("WFD " + event);
-            main.post(() -> {
-                if (!enabled) return;
-                if (event.contains("PLAY-SUCCESS")) state = "PLAYING";
-                else if (event.contains("TEARDOWN") || event.contains("TERMINATE") || event.contains("RTP_ERR")) resetSession();
-            });
+            main.post(() -> session.event(event));
             return null;
         });
         call(wfd, "setUpdateCallback", new Class<?>[]{callback}, listener);
         p2p = (WifiP2pManager) context.getSystemService("wifip2p");
-        channel = p2p.initialize(context, Looper.getMainLooper(), () -> { state = "ERROR:P2P"; });
+        channel = p2p.initialize(context, Looper.getMainLooper(), () -> session.fail("ERROR:P2P"));
         Class<?> vendor = Class.forName("com.mediatek.wfdsink.MtkP2pManager", true, loader);
         p2pVendor = vendor.getMethod("getInstance", Context.class).invoke(null, context);
         // app_process is not an ActivityManager app process and cannot register a receiver.
         // Query P2P through the shell-authorized manager instead.
         main.post(new Runnable() {
             @Override public void run() {
-                if (enabled) {
-                    p2p.requestConnectionInfo(channel, info -> {
-                        if (enabled && connecting && !info.groupFormed) resetSession();
-                    });
+                if (session.enabled()) {
+                    p2p.requestConnectionInfo(channel, info -> session.group(info.groupFormed));
                     findPeer(0);
                 }
-                main.postDelayed(this, 1000);
+                main.postDelayed(this, session.tickMs());
             }
         });
         LocalServerSocket server = new LocalServerSocket(SOCKET);
@@ -115,11 +108,11 @@ public final class NeoMiracast {
                     try {
                         if ("START".equals(command)) start();
                         else if ("STOP".equals(command)) stop();
-                    } catch (Exception error) { state = "ERROR:" + error.getClass().getSimpleName(); log(error.toString()); }
+                    } catch (Exception error) { session.fail("ERROR:" + error.getClass().getSimpleName()); log(error.toString()); }
                     finally { done.countDown(); }
                 });
                 if (!done.await(5, TimeUnit.SECONDS)) throw new IOException("Main command timed out");
-                socket.getOutputStream().write((state + "\n").getBytes("UTF-8"));
+                socket.getOutputStream().write((session.state() + "\n").getBytes("UTF-8"));
             } catch (Exception error) { log(error.toString()); }
         }, "NeoMiracastControl").start();
         log("Helper ready; allowed launcher uid=" + appUid);
@@ -193,19 +186,10 @@ public final class NeoMiracast {
         return new String(out, "UTF-8");
     }
     private void start() throws Exception {
-        if (enabled) return;
+        if (session.enabled()) return;
         call(p2p, "setWfdSupport", new Class<?>[]{boolean.class}, true);
         call(context.getSystemService("wifi"), "setWfdSupport", new Class<?>[]{boolean.class}, true);
-        enabled = true;
-        state = "STARTING";
-        Object started = call(wfd, "wfdClientStart");
-        if (!Integer.valueOf(0).equals(started)) throw new IOException("WFD start failed: " + started);
-        main.postDelayed(() -> { if (enabled) {
-            if (state.equals("STARTING")) state = "READY";
-            if (!connecting) listen();
-            try { log("WFD device info=" + call(p2pVendor, "getWfdDeviceInfo")); }
-            catch (Exception error) { log(error.toString()); }
-        } }, 2500);
+        session.start();
     }
     /**
      * The TV has one radio: listening for senders takes it off the router's channel. Listen 0.8 s in every 3 s,
@@ -213,20 +197,22 @@ public final class NeoMiracast {
      */
     private void listen() {
         int generation = ++listenGeneration;
-        if (enabled) pulse(generation);
+        if (session.enabled()) pulse(generation);
     }
+    /** Runs for as long as reception is on, so a failed session can never leave the TV invisible to senders. */
     private void pulse(int generation) {
-        if (!enabled || connecting || generation != listenGeneration) return;
+        if (!session.enabled() || generation != listenGeneration) return;
+        main.postDelayed(() -> pulse(generation), 3000);
+        if (!session.canListen()) return;
         try { call(p2pVendor, "setP2pListen"); }
         catch (Exception error) { log(error.toString()); }
         main.postDelayed(() -> {
-            if (generation != listenGeneration || connecting) return;
+            if (generation != listenGeneration) return;
             // A sender is joining or has joined: leave discovery alone.
             p2p.requestConnectionInfo(channel, info -> {
-                if (generation == listenGeneration && !connecting && !info.groupFormed) endListen();
+                if (generation == listenGeneration && !info.groupFormed) endListen();
             });
         }, 800);
-        main.postDelayed(() -> pulse(generation), 3000);
     }
     private void endListen() {
         p2p.stopPeerDiscovery(channel, new WifiP2pManager.ActionListener() {
@@ -235,11 +221,11 @@ public final class NeoMiracast {
         });
     }
     private void findPeer(int attempt) {
-        if (!enabled || connecting) return;
+        if (!session.wantsPeer()) return;
         p2p.requestConnectionInfo(channel, info -> {
-            if (!enabled || connecting || !info.groupFormed) return;
+            if (!session.wantsPeer() || !info.groupFormed) return;
             if (!info.isGroupOwner && info.groupOwnerAddress != null) {
-                connect(info.groupOwnerAddress.getHostAddress());
+                session.connect(info.groupOwnerAddress.getHostAddress());
             } else {
                 // GO: the source is a P2P client, not the LAN router. Read only P2P neighbours.
                 new Thread(() -> {
@@ -258,52 +244,54 @@ public final class NeoMiracast {
                     } catch (Exception error) { log(error.toString()); }
                     final String peer = address;
                     main.post(() -> {
-                        if (!enabled) return;
-                        if (peer != null) connect(peer);
+                        if (!session.wantsPeer()) return;
+                        if (peer != null) session.connect(peer);
                         else if (attempt < 30) main.postDelayed(() -> findPeer(attempt + 1), 1000);
-                        else state = "ERROR:PEER_IP";
+                        else session.fail("ERROR:PEER_IP");
                     });
                 }, "NeoMiracastPeer").start();
             }
         });
     }
-    private void connect(String address) {
-        if (!enabled || connecting) return;
-        connecting = true;
-        state = "CONNECTING";
-        try {
-            createAudioRoute();
-            new Thread(() -> {
-                try {
-                    Object code = call(wfd, "wfdClientRtspStart", new Class<?>[]{String.class, int.class, int.class}, address, port, 0);
-                    main.post(() -> { if (enabled) {
-                        if (Integer.valueOf(0).equals(code)) state = "PLAYING";
-                        else { state = "ERROR:RTSP"; connecting = false; }
-                    } });
-                } catch (Exception error) { main.post(() -> { state = "ERROR:RTSP"; connecting = false; }); log(error.toString()); }
-            }, "NeoMiracastRtsp").start();
-            log("RTSP requested on port " + port);
-        } catch (Exception error) { state = "ERROR:RTSP"; connecting = false; log(error.toString()); }
-    }
-    private void resetSession() {
-        connecting = false;
-        try { call(wfd, "wfdClientRtspStop"); releaseAudioRoute(); } catch (Exception error) { log(error.toString()); }
-        state = enabled ? "READY" : "OFF";
-        listen();
-    }
     private void stop() throws Exception {
-        enabled = false;
-        connecting = false;
         listenGeneration++;
         endListen();
-        main.postDelayed(() -> { if (!enabled) endListen(); }, 1500);
-        call(wfd, "wfdClientRtspStop");
-        call(wfd, "wfdClientStop");
-        releaseAudioRoute();
+        main.postDelayed(() -> { if (!session.enabled()) endListen(); }, 1500);
+        session.stop();
         p2p.removeGroup(channel, null);
         call(p2p, "setWfdSupport", new Class<?>[]{boolean.class}, false);
         call(context.getSystemService("wifi"), "setWfdSupport", new Class<?>[]{boolean.class}, false);
-        state = "OFF";
+    }
+    /** The calls a session makes on this TV. */
+    private final class TvCalls implements MiracastSession.Tv {
+        @Override public void rtspStart(String address, java.util.function.Consumer<Boolean> done) {
+            createAudioRoute();
+            log("RTSP requested on port " + port);
+            new Thread(() -> {
+                boolean playing = false;
+                try {
+                    playing = Integer.valueOf(0).equals(call(wfd, "wfdClientRtspStart",
+                            new Class<?>[]{String.class, int.class, int.class}, address, port, 0));
+                } catch (Exception error) { log(error.toString()); }
+                final boolean result = playing;
+                main.post(() -> done.accept(result));
+            }, "NeoMiracastRtsp").start();
+        }
+        @Override public void rtspStop() {
+            try { call(wfd, "wfdClientRtspStop"); } catch (Exception error) { log(error.toString()); }
+            try { releaseAudioRoute(); } catch (Exception error) { log(error.toString()); }
+        }
+        @Override public void clientStart() throws Exception {
+            Object started = call(wfd, "wfdClientStart");
+            if (!Integer.valueOf(0).equals(started)) throw new IOException("WFD start failed: " + started);
+        }
+        @Override public void clientStop() {
+            try { call(wfd, "wfdClientStop"); } catch (Exception error) { log(error.toString()); }
+        }
+        @Override public void dropGroup() { p2p.removeGroup(channel, null); }
+        @Override public void listen() { NeoMiracast.this.listen(); }
+        @Override public void later(Runnable action, long delayMs) { main.postDelayed(action, delayMs); }
+        @Override public void log(String text) { NeoMiracast.this.log(text); }
     }
     private void createAudioRoute() {
         try {
