@@ -20,7 +20,7 @@ public final class HelperStarter {
     private static final String TAG = "NeoMiracast";
     private static final String KEY_NAME = "VibeTV@314tv";
     /** NeoMiracast.VERSION. */
-    private static final String VERSION = "V2";
+    private static final String VERSION = "V5";
     private static final Object LOCK = new Object();
     private HelperStarter() {}
 
