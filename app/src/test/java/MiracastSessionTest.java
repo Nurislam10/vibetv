@@ -27,6 +27,8 @@ public final class MiracastSessionTest {
         @Override public void clientStop() { call("clientStop"); }
         @Override public void dropGroup() { calls.add("dropGroup"); }
         @Override public void listen() { calls.add("listen"); }
+        @Override public void leaveRouter() { calls.add("leaveRouter"); }
+        @Override public void joinRouter() { calls.add("joinRouter"); }
         @Override public void later(Runnable action, long delayMs) { delayed.add(action); }
         @Override public void log(String text) {}
         int count(String name) { return java.util.Collections.frequency(calls, name); }
@@ -134,6 +136,36 @@ public final class MiracastSessionTest {
         assertEquals(1, tv.count("rtspStop"));
         tick(true); // same group: the link was fine, so try it again
         assertEquals("CONNECTING", session.state());
+    }
+    @Test public void theRouterIsLeftOnlyWhileASessionPlays() {
+        switchOn();
+        tick(true);
+        assertEquals(0, tv.count("leaveRouter"));
+        session.event("[WFD-RTSP-PLAY-SUCCESS]");
+        tv.finishStart(true);
+        assertEquals(1, tv.count("leaveRouter"));
+        assertEquals(0, tv.count("joinRouter"));
+        session.event("[WFD-RTSP-TEARDOWN-SUCCESS]");
+        assertEquals(1, tv.count("joinRouter"));
+        session.stop();
+        assertEquals(1, tv.count("joinRouter"));
+    }
+    @Test public void theRouterComesBackHoweverTheSessionEnds() {
+        switchOn();
+        play();
+        tick(false); // the sender walked away
+        assertEquals(1, tv.count("joinRouter"));
+        play();
+        session.stop();
+        assertEquals(2, tv.count("joinRouter"));
+        session.start();
+        tv.delayed.remove(0).run();
+        tick(true);
+        session.event("[WFD-RTSP-PLAY-SUCCESS]");
+        session.stop(); // before the start has returned
+        assertEquals(3, tv.count("joinRouter"));
+        tv.finishStart(true);
+        assertEquals(3, tv.count("leaveRouter"));
     }
     @Test public void aGroupThatWillNotGoIsRemovedAgain() {
         switchOn();

@@ -5,7 +5,7 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
-## Version 5.10.5
+## Version 5.10.6
 
 - Miracast: a sender can connect again after it disconnects. Before, the helper went straight back to the old,
   already dead Wi-Fi Direct link, waited there for up to two minutes, and then stopped the next good session.
@@ -13,6 +13,9 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
   Checked with unit tests that replay the TV's log; reconnecting is not confirmed on the TV yet.
 - Miracast: senders see the TV as **314 TV**, as its own screen says. Android 11 ignored the old
   `wifi_p2p_device_name` setting, so Windows saw the model name.
+- Miracast: while a screen is shown, the TV leaves the router and comes back by itself afterwards, so it has no
+  internet, AirPlay or network ADB meanwhile. Its one radio could not serve the router on 5 GHz and the sender on
+  2.4 GHz without losing packets, which broke up the sound. Not confirmed on the TV yet.
 
 ## Version 5.9
 

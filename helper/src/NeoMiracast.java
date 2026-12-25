@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 public final class NeoMiracast {
     private static final String SOCKET = "neo.miracast.v1";
     /** HelperStarter replaces an idle helper that answers anything else. Raise both when the commands change. */
-    private static final String VERSION = "V4";
+    private static final String VERSION = "V5";
     /** What senders see; the launcher's AirPlayController.receiverName says the same on the TV's screen. */
     private static final String TV_NAME = "314 TV";
     private Context context;
@@ -117,6 +117,7 @@ public final class NeoMiracast {
                 socket.getOutputStream().write((session.state() + "\n").getBytes("UTF-8"));
             } catch (Exception error) { log(error.toString()); }
         }, "NeoMiracastControl").start();
+        allowAutojoin(true); // an earlier helper may have died during a session
         log("Helper ready; allowed launcher uid=" + appUid);
     }
     /** The network the last WIFI_CONNECT added, or null when it was saved before. */
@@ -145,6 +146,7 @@ public final class NeoMiracast {
             }
             if (args[0].equals("WIFI_CONNECT")) {
                 String ssid = unhex(args[1]);
+                routerNetwork = -1; // chosen by hand during a session: do not go back to the old one after it
                 Integer id = saved.get(ssid);
                 addedSsid = id == null ? ssid : null;
                 if (id != null && args.length < 3) {
@@ -176,6 +178,44 @@ public final class NeoMiracast {
             log("Wi-Fi " + args[0] + ": " + cause.getClass().getName());
             return "WIFI_ERROR";
         }
+    }
+    /** The network to go back to after a session, or -1. */
+    private volatile int routerNetwork = -1;
+    private int routerGeneration;
+    private void allowAutojoin(boolean allow) {
+        try { call(context.getSystemService("wifi"), "allowAutojoinGlobal", new Class<?>[]{boolean.class}, allow); }
+        catch (Exception error) { log("Autojoin " + allow + ": " + error); }
+    }
+    private android.net.wifi.WifiInfo router() throws Exception {
+        return (android.net.wifi.WifiInfo) call(context.getSystemService("wifi"), "getConnectionInfo");
+    }
+    private void leaveRouter() {
+        routerGeneration++;
+        try {
+            routerNetwork = router().getNetworkId();
+            allowAutojoin(false);
+            log("Router left for the session: " + call(context.getSystemService("wifi"), "disconnect"));
+        } catch (Exception error) { log("Leave router: " + error); }
+    }
+    private void joinRouter() {
+        allowAutojoin(true);
+        joinRouter(++routerGeneration, 0);
+    }
+    /** Android may be slow to come back by itself, so ask again until the TV is on a network. */
+    private void joinRouter(int generation, int attempt) {
+        if (generation != routerGeneration) return;
+        try {
+            boolean joined = router().getSupplicantState() == android.net.wifi.SupplicantState.COMPLETED;
+            // At first this may still be the link that is on its way out, so look once more before believing it.
+            if (joined && attempt > 0) { log("Router joined"); return; }
+            Object wifi = context.getSystemService("wifi");
+            int network = routerNetwork;
+            if (joined) log("Router still there");
+            else if (network >= 0) call(wifi, "connect", new Class<?>[]{int.class,
+                    Class.forName("android.net.wifi.WifiManager$ActionListener")}, network, null);
+            else call(wifi, "reconnect");
+        } catch (Exception error) { log("Join router: " + error); }
+        if (attempt < 8) main.postDelayed(() -> joinRouter(generation, attempt + 1), 15_000);
     }
     private static String hex(String text) throws IOException {
         StringBuilder out = new StringBuilder();
@@ -309,6 +349,8 @@ public final class NeoMiracast {
         }
         @Override public void dropGroup() { p2p.removeGroup(channel, null); }
         @Override public void listen() { NeoMiracast.this.listen(); }
+        @Override public void leaveRouter() { NeoMiracast.this.leaveRouter(); }
+        @Override public void joinRouter() { NeoMiracast.this.joinRouter(); }
         @Override public void later(Runnable action, long delayMs) { main.postDelayed(action, delayMs); }
         @Override public void log(String text) { NeoMiracast.this.log(text); }
     }

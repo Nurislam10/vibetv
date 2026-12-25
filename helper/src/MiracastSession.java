@@ -20,6 +20,9 @@ final class MiracastSession {
         void dropGroup();
         /** Makes the TV visible to senders again. */
         void listen();
+        /** Leaves the router while a session plays, and goes back after it. */
+        void leaveRouter();
+        void joinRouter();
         void later(Runnable action, long delayMs);
         void log(String text);
     }
@@ -34,7 +37,7 @@ final class MiracastSession {
     private boolean linkLost, endAfterStart;
     /** The last session is over but its group is still reported; connecting to it would block for minutes. */
     private boolean groupEnding;
-    private boolean groupFormed;
+    private boolean groupFormed, offRouter;
     private int endingTicks, run;
 
     MiracastSession(Tv tv) { this.tv = tv; }
@@ -72,6 +75,7 @@ final class MiracastSession {
         run++;
         enabled = active = groupEnding = false;
         state = "OFF";
+        joinRouter();
         whenFree(() -> {
             tv.rtspStop();
             if (clientStarted) tv.clientStop();
@@ -89,7 +93,7 @@ final class MiracastSession {
     private void started(int startedRun, boolean playing) {
         starting = false;
         if (startedRun == run && active) {
-            if (playing && !endAfterStart) { state = "PLAYING"; linkLost = false; }
+            if (playing && !endAfterStart) { playing(); linkLost = false; }
             // After a failure on a lost link, a group reported now is a new one: keep it and connect to it.
             else end(playing ? "closed by the sender" : "RTSP start failed", playing || !linkLost);
         }
@@ -114,7 +118,7 @@ final class MiracastSession {
     void event(String event) {
         if (!active) return; // the echo of our own stop
         if (event.contains("PLAY-SUCCESS")) {
-            state = "PLAYING";
+            playing();
             linkLost = endAfterStart = false;
         } else if (event.contains("TEARDOWN") || event.contains("TERMINATE") || event.contains("RTP_ERR")) {
             if (starting) endAfterStart = true;
@@ -125,6 +129,7 @@ final class MiracastSession {
         tv.log("Session ended: " + reason);
         active = false;
         state = "READY";
+        joinRouter();
         tv.rtspStop();
         if (dropGroup) {
             groupEnding = true;
@@ -132,6 +137,21 @@ final class MiracastSession {
             tv.dropGroup();
         }
         tv.listen();
+    }
+    /**
+     * The TV has one radio. With the router on 5 GHz and the sender's group on 2.4 GHz it lost packets every half
+     * second and the sound broke up, so the sender gets the radio to itself.
+     */
+    private void playing() {
+        state = "PLAYING";
+        if (offRouter) return;
+        offRouter = true;
+        tv.leaveRouter();
+    }
+    private void joinRouter() {
+        if (!offRouter) return;
+        offRouter = false;
+        tv.joinRouter();
     }
     private void whenFree(Runnable action) {
         if (starting) afterStart.add(action);
