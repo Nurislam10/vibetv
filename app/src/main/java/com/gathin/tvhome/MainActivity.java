@@ -3174,10 +3174,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             for (String name : unique.keySet()) {
                 View row = addInputRow(networkRows, popup, R.drawable.ic_wifi, name,
-                        name.equals(connectedSsid) ? TvInputManager.INPUT_STATE_CONNECTED : -1, () -> {});
-                row.setOnClickListener(null);
-                row.setClickable(false);
-                row.setFocusable(true);
+                        name.equals(connectedSsid) ? TvInputManager.INPUT_STATE_CONNECTED : -1,
+                        () -> WifiConnector.connect(this, name, unique.get(name), connectedSsid,
+                                () -> open(systemIntent(Settings.ACTION_WIFI_SETTINGS))));
                 ((TextView) row.findViewById(R.id.title)).setEllipsize(TextUtils.TruncateAt.END);
             }
         };
