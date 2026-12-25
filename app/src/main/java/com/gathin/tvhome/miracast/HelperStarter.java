@@ -19,13 +19,16 @@ public final class HelperStarter {
     public enum Outcome { RUNNING, ADB_CLOSED, NOT_ALLOWED, FAILED }
     private static final String TAG = "NeoMiracast";
     private static final String KEY_NAME = "VibeTV@314tv";
+    /** NeoMiracast.VERSION. */
+    private static final String VERSION = "V2";
     private static final Object LOCK = new Object();
     private HelperStarter() {}
 
     /** Blocking: never call on the main thread. Starts the helper unless it already answers. */
     public static Outcome ensureRunning(Context context, int approvalMs) {
         synchronized (LOCK) {
-            if (!"UNAVAILABLE".equals(MiracastClient.command("STATUS"))) return Outcome.RUNNING;
+            String status = MiracastClient.command("STATUS");
+            if (!"UNAVAILABLE".equals(status) && !replaceOldHelper(context, status, approvalMs)) return Outcome.RUNNING;
             String apk = context.getApplicationInfo().sourceDir;
             if (apk == null || apk.indexOf('\'') >= 0) return Outcome.FAILED;
             Outcome outcome = run(context, command(apk), approvalMs);
@@ -40,6 +43,18 @@ public final class HelperStarter {
             Log.w(TAG, "Helper did not answer after start; see /data/local/tmp/neo-miracast.log");
             return Outcome.FAILED;
         }
+    }
+
+    /** The helper outlives an update of this APK. Stop one with older commands, but only while reception is off. */
+    private static boolean replaceOldHelper(Context context, String status, int approvalMs) {
+        if (!"OFF".equals(status) || VERSION.equals(MiracastClient.command("VERSION"))) return false;
+        // [N]: the pattern does not match the shell that runs this command.
+        if (run(context, "pkill -f 'app_process.*[N]eoMiracast'; echo stopped", approvalMs) != Outcome.RUNNING) return false;
+        for (int i = 0; i < 10; i++) {
+            if ("UNAVAILABLE".equals(MiracastClient.command("STATUS"))) return true;
+            SystemClock.sleep(300);
+        }
+        return false;
     }
 
     /**
