@@ -58,6 +58,23 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 An update installs only over an APK signed with the same key.
 
+### Signing key for GitHub builds
+
+The APK workflow signs with the keystore in the `DEBUG_KEYSTORE_B64` repository secret and fails without it.
+Use the `debug.keystore` that signed the APK now on the TV: `~/.android/debug.keystore` on the computer that
+built it (`%USERPROFILE%\.android\debug.keystore` on Windows). Copy its base64 and save it under
+**Settings > Secrets and variables > Actions > New repository secret**:
+
+```sh
+base64 < ~/.android/debug.keystore | tr -d '\n' | pbcopy    # macOS
+```
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")) | Set-Clipboard
+```
+
+Keep a private copy of the file: GitHub never shows a secret again. Never commit it.
+
 Miracast needs a helper that runs as the shell user. From version 5.9 the launcher starts it itself through the
 TV's own network ADB (see Version 5.9). It uses MediaTek libraries already on the TV, so it works only on similar
 models. See [helper/README.md](helper/README.md).

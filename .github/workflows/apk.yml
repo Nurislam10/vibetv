@@ -24,45 +24,24 @@ jobs:
           yes | "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" >/dev/null
           echo "sdk.dir=$ANDROID_HOME" > local.properties
       # An update installs only over an APK signed with the same key, and the release build is signed with the
-      # debug key. Keep the key the first run made in the Actions cache, so later runs install over each other.
-      # The cache is dropped after 7 days unused; the DEBUG_KEYSTORE_B64 secret (base64 of a debug.keystore),
-      # when set, wins and never expires.
-      - name: Debug key from cache
-        id: key-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: vibetv-debug-keystore-v1
+      # debug key. That key comes only from the DEBUG_KEYSTORE_B64 secret (base64 of a debug.keystore): without
+      # it the run stops here, because a key made on the spot would give an APK that cannot update the TV's.
       - name: Debug key from secret
-        id: secret
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-            mkdir -p ~/.android
-            printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-            echo "Signing with the debug key from DEBUG_KEYSTORE_B64"
-            echo "used=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::No DEBUG_KEYSTORE_B64 secret: signing with the cached key, or a new one on a cache miss"
+          if [ -z "$DEBUG_KEYSTORE_B64" ]; then
+            echo "::error title=DEBUG_KEYSTORE_B64 is missing::Add the base64 of your debug.keystore as a repository secret (Settings > Secrets and variables > Actions). See README.md, Signing key for GitHub builds."
+            exit 1
           fi
-      # Make the key ourselves when neither the cache nor the secret gave one, at the path the build reads
-      # (ANDROID_USER_HOME), so the cache step below has a file to keep.
-      - name: New debug key on a cache miss
-        run: |
           mkdir -p ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkeypair -v -keystore ~/.android/debug.keystore -alias androiddebugkey \
-              -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          # -i: a copied value may carry Windows line ends. The next check catches a truncated or wrong one.
+          if ! printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -di > ~/.android/debug.keystore ||
+             ! keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            echo "::error title=DEBUG_KEYSTORE_B64 is not usable::It must be the base64 of a keystore with alias androiddebugkey and password android."
+            exit 1
           fi
       - run: ANDROID_USER_HOME="$HOME/.android" ./gradlew --no-daemon testReleaseUnitTest assembleRelease
-      - name: Keep the debug key for the next run
-        if: steps.key-cache.outputs.cache-hit != 'true' && steps.secret.outputs.used != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: vibetv-debug-keystore-v1
       - name: Signing certificate (compare with the TV's)
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/34.0.0/apksigner)
