@@ -5,12 +5,14 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
-## Version 5.10.4
+## Version 5.10.5
 
 - Miracast: a sender can connect again after it disconnects. Before, the helper went straight back to the old,
   already dead Wi-Fi Direct link, waited there for up to two minutes, and then stopped the next good session.
   It now drops the old link, stays visible to senders, and never lets a waiting connection block its commands.
-  Checked with unit tests that replay the TV's log; not tried on the TV yet.
+  Checked with unit tests that replay the TV's log; reconnecting is not confirmed on the TV yet.
+- Miracast: senders see the TV as **314 TV**, as its own screen says. Android 11 ignored the old
+  `wifi_p2p_device_name` setting, so Windows saw the model name.
 
 ## Version 5.9
 
@@ -44,8 +46,8 @@ mirroring a phone or Windows screen with this version.
 ## Version 5.8
 
 - The AirPlay window has two rows, **AirPlay** and **Android / Windows**, each with its own switch.
-- The TV is named **314 TV** for AirPlay (`receiverName` in `AirPlayController.java`). The Miracast name is
-  the TV's own setting: `adb shell settings put global wifi_p2p_device_name "314 TV"`.
+- The TV is named **314 TV** for AirPlay (`receiverName` in `AirPlayController.java`). The Miracast helper
+  gives Wi-Fi Direct the same name (`TV_NAME` in `helper/src/NeoMiracast.java`) when reception is switched on.
 - AirPlay asks for 4K (3840x2160, HEVC or H.264) and shows it on the TV's own video layer. A Mac was
   received at 3322x2160.
 - A still picture is never disconnected, and leaving the viewer keeps the decoder running.

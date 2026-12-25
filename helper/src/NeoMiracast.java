@@ -19,7 +19,9 @@ import java.util.concurrent.TimeUnit;
 public final class NeoMiracast {
     private static final String SOCKET = "neo.miracast.v1";
     /** HelperStarter replaces an idle helper that answers anything else. Raise both when the commands change. */
-    private static final String VERSION = "V3";
+    private static final String VERSION = "V4";
+    /** What senders see; the launcher's AirPlayController.receiverName says the same on the TV's screen. */
+    private static final String TV_NAME = "314 TV";
     private Context context;
     private Handler main;
     private Object wfd, p2pVendor, audioPatch;
@@ -190,6 +192,23 @@ public final class NeoMiracast {
         call(p2p, "setWfdSupport", new Class<?>[]{boolean.class}, true);
         call(context.getSystemService("wifi"), "setWfdSupport", new Class<?>[]{boolean.class}, true);
         session.start();
+        setName(0);
+    }
+    /**
+     * Android 11 keeps the Wi-Fi Direct name in the Wi-Fi service's own store and does not read the global setting
+     * wifi_p2p_device_name any more. Only this call changes it. It fails until Wi-Fi Direct is up, so try again.
+     */
+    private void setName(int attempt) {
+        try {
+            call(p2p, "setDeviceName", new Class<?>[]{WifiP2pManager.Channel.class, String.class, WifiP2pManager.ActionListener.class},
+                    channel, TV_NAME, new WifiP2pManager.ActionListener() {
+                @Override public void onSuccess() { log("Wi-Fi Direct name=" + TV_NAME); }
+                @Override public void onFailure(int reason) {
+                    log("Wi-Fi Direct name failed=" + reason);
+                    if (attempt < 4) main.postDelayed(() -> { if (session.enabled()) setName(attempt + 1); }, 2000);
+                }
+            });
+        } catch (Exception error) { log("Wi-Fi Direct name: " + error); }
     }
     /**
      * The TV has one radio: listening for senders takes it off the router's channel. Listen 0.8 s in every 3 s,
