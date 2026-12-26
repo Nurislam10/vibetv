@@ -370,6 +370,15 @@
                     android:drawableStart="@drawable/ic_apps_pill"
                     android:nextFocusDown="@+id/grid" />
 
+                <!-- Shown only on a TV whose backlight can be set (Backlight). -->
+                <TextView
+                    android:id="@+id/btnBrightness"
+                    style="@style/TopButtonIcon"
+                    android:visibility="gone"
+                    android:contentDescription="@string/brightness"
+                    android:drawableStart="@drawable/ic_brightness"
+                    android:nextFocusDown="@+id/grid" />
+
                 <TextView
                     android:id="@+id/btnSettings"
                     style="@style/TopButton"

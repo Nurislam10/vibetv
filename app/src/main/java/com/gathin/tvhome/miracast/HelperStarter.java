@@ -57,6 +57,14 @@ public final class HelperStarter {
         return false;
     }
 
+    /** Blocking. Lets the launcher write the TV's global settings (Backlight); Android keeps the grant across updates. */
+    public static boolean grantSecureSettings(Context context, int approvalMs) {
+        synchronized (LOCK) {
+            return run(context, "pm grant " + context.getPackageName() + " android.permission.WRITE_SECURE_SETTINGS",
+                    approvalMs) == Outcome.RUNNING;
+        }
+    }
+
     /**
      * Android forgets an "Always allow" key after 7 days without a connection (adb_allowed_connection_time).
      * A daily empty command keeps it; it never offers the key, so the TV never asks because of it.

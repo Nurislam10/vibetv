@@ -13,6 +13,8 @@
     <string name="network_failed">Не удалось подключиться</string>
     <string name="network_use_settings">Подключите эту сеть в настройках телевизора</string>
     <string name="network_refresh">Обновить</string>
+    <string name="brightness">Яркость</string>
+    <string name="brightness_unavailable">Телевизор не разрешил менять яркость</string>
     <string name="network_close">Закрыть</string>
     <string name="app_uninstall">Удалить приложение</string>
     <string name="app_uninstall_failed">Не удалось открыть удаление приложения.</string>
