@@ -30,6 +30,8 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
   A theme with `top_menu` or `launcher_settings_button` keeps its button.
 - 5.12.2: when another app's film takes the TV's video decoder while AirPlay is shared in the background, the picture
   cannot resume, so the sharing ends and the sender has to connect again. An open AirPlay picture is never dropped.
+- The app tiles have a built-in default order (`assets/default_order.txt`), read from the TV on 2026-12-27. It is used
+  while no order is saved: after the launcher's data is cleared or on a new install. An order set on the TV still wins.
 
 ## Version 5.11
 
