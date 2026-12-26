@@ -1,0 +1,10 @@
+tvhome-order 1
+dock 
+ru.kinopoisk.yandex.tv/ru.kinopoisk.tv.presentation.splash.SplashActivity
+com.yandex.tv.ytplayer/dev.cobalt.app.MainActivity
+com.yandex.browser.tv/.tvactivity.TvActivity
+com.cvte.tv.media/.BrowserActivity
+com.stb.factorymenu/.MainActivity
+com.mediatek.androidbox/.BoxActivity
+com.yandex.devices.appstore/com.yandex.devices.feature.appstore.ui.presentation.main.MainActivity
+com.yandex.tv.home/.HomeActivity
