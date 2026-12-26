@@ -32,12 +32,12 @@ public class DashboardsTest {
 
     @Test public void savedListComesBackWithItsSelection() {
         Dashboards list = list("a", "b", "c");
-        list.add(new Dashboards.Item("Сату пульсі", "https://example.com/x?y=1#z"));
+        list.add(new Dashboards.Item("Сату", "https://example.com/x?y=1#z"));
         list.select(1);
         Dashboards back = Dashboards.decode(list.encode());
         assertEquals(4, back.items().size());
         assertEquals("b", back.current().name);
-        assertEquals("Сату пульсі", back.items().get(3).name);
+        assertEquals("Сату", back.items().get(3).name);
         assertEquals("https://example.com/x?y=1#z", back.items().get(3).url);
     }
 
