@@ -885,8 +885,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             int firstButton = firstTopButton().getId();
             int lastButton = lastTopButton().getId();
-            int leftButton = rtlMenuBar ? lastButton : firstButton;
-            int rightButton = rtlMenuBar ? firstButton : lastButton;
+            boolean settingsAtLeft = rtlMenuBar && lastButton == R.id.btnSettings;
+            int leftButton = settingsAtLeft ? lastButton : firstButton;
+            int rightButton = settingsAtLeft ? firstButton : lastButton;
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return v.getId() == leftButton;
             return keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v.getId() == rightButton;
         };
