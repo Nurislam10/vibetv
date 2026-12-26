@@ -673,6 +673,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         dockApps = cfg.dockApps;
         fillDockLeavesSlots = !cfg.fillDock;
         Order savedOrder = Order.load(Order.file(this));
+        if (savedOrder == null) savedOrder = Order.builtIn(this, dockApps);
         adapter.setSavedOrder(Order.ranks(savedOrder, dockApps), Order.docked(savedOrder, dockApps));
         grid.setAdapter(adapter);
 
@@ -811,6 +812,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST);
             else open(systemIntent(Settings.ACTION_SETTINGS));
         });
+        // The remote has its own key for the TV's settings, so the header does not repeat them. The menu that holding
+        // OK here opened, the only way to Launcher settings, is on the AirPlay button instead (settingsAnchor).
+        btnSettings.setVisibility(cfg.topMenu || launcherSettingsButton ? View.VISIBLE : View.GONE);
         btnReorder = findViewById(R.id.btnReorder);
         btnReorder.setOnClickListener(v -> toggleReorder());
         btnReorder.setVisibility(cfg.reorderButton ? View.VISIBLE : View.GONE);
@@ -881,8 +885,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return true;
             }
             int firstButton = firstTopButton().getId();
-            int leftButton = rtlMenuBar ? R.id.btnSettings : firstButton;
-            int rightButton = rtlMenuBar ? firstButton : R.id.btnSettings;
+            int lastButton = lastTopButton().getId();
+            boolean settingsAtLeft = rtlMenuBar && lastButton == R.id.btnSettings;
+            int leftButton = settingsAtLeft ? lastButton : firstButton;
+            int rightButton = settingsAtLeft ? firstButton : lastButton;
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return v.getId() == leftButton;
             return keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v.getId() == rightButton;
         };
@@ -2475,6 +2481,23 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return findViewById(R.id.btnSettings);
     }
 
+    /** The button at the other end of the bar: Settings where it is shown. */
+    private View lastTopButton() {
+        View settings = findViewById(R.id.btnSettings);
+        if (settings.getVisibility() == View.VISIBLE) return settings;
+        ViewGroup bar = findViewById(R.id.topButtons);
+        for (int i = bar.getChildCount() - 1; i >= 0; i--) {
+            if (bar.getChildAt(i).getVisibility() == View.VISIBLE) return bar.getChildAt(i);
+        }
+        return settings;
+    }
+
+    /** The button the launcher menu (hold OK) belongs to. */
+    private View settingsAnchor() {
+        View settings = findViewById(R.id.btnSettings);
+        return settings.getVisibility() == View.VISIBLE ? settings : airPlayButton;
+    }
+
     /** top_bar_apps buttons, in bar order. */
     private final List<View> topAppButtons = new ArrayList<>();
     private TextView airPlayButton;
@@ -2484,8 +2507,40 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         @Override public void onReceive(Context context, Intent intent) {
             airPlayReady = intent.getBooleanExtra("ready", false);
             updateAirPlayIndicator();
+            miracastScreen = intent.getBooleanExtra("miracast_screen", false);
+            showScreenReturn(miracastScreen || intent.getBooleanExtra("airplay_screen", false));
         }
     };
+    /** Shown while a phone or computer shares its screen: Back or Home leaves the picture, and this goes back to it. */
+    private TextView screenReturnButton;
+    private boolean miracastScreen;
+
+    private void showScreenReturn(boolean shared) {
+        if (screenReturnButton == null) return;
+        if (!shared && screenReturnButton.isFocused()) airPlayButton.requestFocus();
+        screenReturnButton.setVisibility(shared ? View.VISIBLE : View.GONE);
+    }
+
+    private void addScreenReturnButton() {
+        ViewGroup bar = findViewById(R.id.topButtons);
+        TextView button = new TextView(this, null, 0, R.style.TopButton);
+        screenReturnButton = button;
+        button.setId(View.generateViewId());
+        button.setText(R.string.screen_return);
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_cast, 0, 0, 0);
+        button.setVisibility(View.GONE);
+        button.setOnClickListener(v -> open(miracastScreen
+                ? new Intent(this, com.gathin.tvhome.miracast.MiracastActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                : new Intent(this, com.gathin.tvhome.airplay.AirPlayPopupActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("show_video", true)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(42 * density));
+        lp.setMarginStart(Math.round(10 * density));
+        button.setLayoutParams(lp);
+        bar.addView(button, bar.indexOfChild(airPlayButton));
+        topAppButtons.add(button);
+    }
 
     private void updateAirPlayIndicator() {
         if (airPlayButton == null) return;
@@ -2515,6 +2570,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             open(new Intent(this, com.gathin.tvhome.airplay.AirPlayPopupActivity.class)
                     .putExtra("anchor_x", at[0]).putExtra("anchor_bottom", at[1] + v.getHeight()));
         });
+        if (settingsAnchor() == button) button.setOnLongClickListener(v -> {
+            showSettingsMenu();
+            return true;
+        });
         int pad = Math.round(18 * density);
         button.setPadding(pad, 0, pad, 0);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -2523,6 +2582,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         button.setLayoutParams(lp);
         bar.addView(button, bar.indexOfChild(btnWifi));
         topAppButtons.add(button);
+        addScreenReturnButton();
         updateAirPlayIndicator();
         IntentFilter statusFilter = new IntentFilter(com.gathin.tvhome.airplay.AirPlayService.STATUS);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(airPlayStatus, statusFilter, Context.RECEIVER_NOT_EXPORTED);
@@ -3770,7 +3830,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** The header opens launcher settings directly; hold OK keeps the extra home actions available. */
     private void showSettingsMenu() {
-        View anchor = findViewById(R.id.btnSettings);
+        View anchor = settingsAnchor();
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
         PopupWindow popup = glassPopup(panel, (int) (200 * density));
@@ -4002,7 +4062,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void showModuleCardsNow() {
-        View anchor = findViewById(R.id.btnSettings);
+        View anchor = settingsAnchor();
         View panel = getLayoutInflater().inflate(R.layout.popup_cards, root, false);
         if (getResources().getBoolean(R.bool.rtl_menu_bar))
             panel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);

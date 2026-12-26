@@ -4,9 +4,11 @@ import android.content.Context;
 import android.util.AtomicFile;
 import android.util.Log;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -32,6 +34,7 @@ final class Order {
 
     private static final String TAG = "TvHome.Order";
     static final String FILE_NAME = "order.txt";
+    static final String DEFAULT_ASSET = "default_order.txt";
     private static final String MAGIC = "tvhome-order 1";
     private static final String DOCK = "dock ";
     private static final String DOCKED = "docked ";
@@ -134,6 +137,26 @@ final class Order {
             Log.w(TAG, "cannot read " + file.getName() + ": " + e);
             return null;
         }
+    }
+
+    /**
+     * The order built into the APK (assets/default_order.txt, the format above), for when the owner has saved none:
+     * a new install, or cleared data. Unlike a saved order it holds under any dock_apps. Null when there is none.
+     */
+    static Order builtIn(Context ctx, List<String> dockApps) {
+        try (InputStream in = ctx.getAssets().open(DEFAULT_ASSET)) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int n; (n = in.read(buffer)) != -1; ) bytes.write(buffer, 0, n);
+            return under(decode(new String(bytes.toByteArray(), StandardCharsets.UTF_8)), dockApps);
+        } catch (IOException none) {
+            return null;
+        }
+    }
+
+    /** The same tiles, as an order that applies to these dock_apps. */
+    static Order under(Order order, List<String> dockApps) {
+        return order == null ? null : new Order(dockKey(dockApps), order.keys, order.docked);
     }
 
     /** Writes the order atomically. False (and a log line) when the write failed. */

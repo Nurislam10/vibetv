@@ -17,9 +17,25 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
   internet, AirPlay or network ADB meanwhile. Its one radio could not serve the router on 5 GHz and the sender on
   2.4 GHz without losing packets, which broke up the sound. Not confirmed on the TV yet.
 
+## Version 5.12
+
+- While a screen is shared, Home shows **Экранға оралу** ("back to the screen") left of the AirPlay button. Back
+  from an AirPlay picture leaves the sharing on, and this button opens the picture again. It does the same for
+  Android / Windows after the Home key; there, Back still ends the sharing.
+- The AirPlay picture keeps decoding while Home is open, also when the sender turns its screen meanwhile.
+  Not tested on the TV yet.
+
+- 5.12.1: the Settings button is gone from Home's top row, as the remote opens the TV's settings itself. The menu
+  that holding OK on it opened (Launcher settings, reorder and so on) now opens by holding OK on **AirPlay**.
+  A theme with `top_menu` or `launcher_settings_button` keeps its button.
+- 5.12.2: when another app's film takes the TV's video decoder while AirPlay is shared in the background, the picture
+  cannot resume, so the sharing ends and the sender has to connect again. An open AirPlay picture is never dropped.
+- The app tiles have a built-in default order (`assets/default_order.txt`), read from the TV on 2026-12-27. It is used
+  while no order is saved: after the launcher's data is cleared or on a new install. An order set on the TV still wins.
+
 ## Version 5.11
 
-- Home has a brightness button (the sun, left of Settings). Left and Right change the TV's own backlight from 10 to
+- Home has a brightness button (the sun, at the right end). Left and Right change the TV's own backlight from 10 to
   100 % in steps of 5, for every app and input. It is the same value as Backlight in the TV's Picture menu.
 - It writes the global setting `picture_backlight`, which MediaTek's settings app hands to the panel. Android's
   `screen_brightness` does nothing on this firmware. On a TV without that setting the button is hidden.

@@ -34,6 +34,11 @@ public final class MirrorDecoder {
     private boolean parked;
     private SurfaceTexture placeholderTexture;
     private Surface placeholder;
+    /** The viewer was closed in the middle of a session, so a new codec starts without waiting for it. */
+    private boolean away;
+    private android.media.ImageReader awayReader;
+    /** Newest decoded picture not drawn yet: shown first when the viewer returns, as a still screen sends no more. */
+    private int held = -1;
     private static final class Packet {
         final byte[] data; final long time; final boolean h265;
         Packet(byte[] data, long time, boolean h265) { this.data = data; this.time = time; this.h265 = h265; }
@@ -67,6 +72,8 @@ public final class MirrorDecoder {
     public synchronized void onFrame(Runnable listener) { frameListener = listener; }
     /** The stream cannot resume by itself: senders do not repeat key frames. Called on a native thread. */
     public synchronized void onLost(Runnable listener) { lostListener = listener; }
+    /** The viewer was closed and has not come back. */
+    public synchronized boolean away() { return away; }
     /** Covering the viewer must not drop the codec: only a key frame could start it again. */
     public synchronized void visible(boolean value) { visible = value; }
     /** Release a surface that is going away, unless a newer viewer has already taken over. */
@@ -74,6 +81,7 @@ public final class MirrorDecoder {
         if (old == null || surface != old) return;
         surface = null;
         waitingForKeySince = 0;
+        away = true;
         if (codec == null) return;
         try {
             if (placeholder == null) {
@@ -90,12 +98,14 @@ public final class MirrorDecoder {
     }
     public synchronized void surface(Surface next) {
         waitingForKeySince = 0;
+        if (next != null) away = false;
         if (surface == next) return;
         if (parked && codec != null && next != null && next.isValid()) {
             try {
                 codec.setOutputSurface(next);
                 surface = next;
                 parked = false;
+                clearBacklog(); // already decoded
                 return;
             } catch (RuntimeException e) { Log.w("NeoAirPlay", "Cannot move decoder to the viewer", e); }
         }
@@ -154,9 +164,11 @@ public final class MirrorDecoder {
                 if (both.length < 64 * 1024) pendingConfig = both;
             }
         }
-        if ((surface == null || !surface.isValid()) && !parked) {
+        boolean viewer = surface != null && surface.isValid();
+        if (!viewer) {
+            // Also while parked: lets the picture restart if the codec cannot move to the next viewer.
             if (!replaying) keep(data, timeNs, h265, AnnexB.key(types, h265));
-            return;
+            if (!parked && (!away || awaySurface() == null)) return;
         }
         try {
             if (codec == null) {
@@ -183,7 +195,8 @@ public final class MirrorDecoder {
                         .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency))
                     format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
                 format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, Math.max(Math.min(width * height * 3 / 4, 4 * 1024 * 1024), 2 * 1024 * 1024));
-                codec.configure(format, surface, null, 0);
+                codec.configure(format, viewer ? surface : awaySurface(), null, 0);
+                parked = !viewer;
                 codec.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT);
                 codec.start();
                 drainHandler.post(drainTask);
@@ -243,14 +256,39 @@ public final class MirrorDecoder {
             latest = output;
         }
         if (latest >= 0) {
-            boolean show = visible && surface != null;
-            codec.releaseOutputBuffer(latest, show);
-            if (show && !firstPicture) { firstPicture = true; frameListener.run(); }
+            if (held >= 0) codec.releaseOutputBuffer(held, false);
+            held = latest;
         }
+        if (held >= 0 && visible && surface != null) {
+            int picture = held;
+            held = -1;
+            codec.releaseOutputBuffer(picture, true);
+            if (!firstPicture) { firstPicture = true; frameListener.run(); }
+        }
+    }
+
+    /**
+     * Where a codec started without a viewer draws (nothing is ever drawn there). It asks for the same buffer usage
+     * as a SurfaceView, because a codec cannot move to a surface that needs more than its first one did.
+     */
+    private Surface awaySurface() {
+        if (Build.VERSION.SDK_INT < 29) return null;
+        if (awayReader == null) {
+            long composerOverlay = 1L << 11; // HardwareBuffer.USAGE_COMPOSER_OVERLAY, public since API 33
+            try {
+                awayReader = android.media.ImageReader.newInstance(16, 16, android.graphics.ImageFormat.PRIVATE, 2,
+                        android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE | composerOverlay);
+            } catch (RuntimeException e) {
+                Log.w("NeoAirPlay", "Cannot decode without a viewer", e);
+                return null;
+            }
+        }
+        return awayReader.getSurface();
     }
 
     public synchronized void reset() {
         resetCodec();
+        away = false;
         pendingConfig = null;
         clearBacklog();
     }
@@ -261,6 +299,7 @@ public final class MirrorDecoder {
             try { codec.release(); } catch (RuntimeException ignored) {}
             codec = null;
         }
+        held = -1;
         firstPicture = false;
         parked = false;
         waitingForKeySince = 0;
@@ -271,6 +310,7 @@ public final class MirrorDecoder {
         surface = null;
         pendingConfig = null;
         if (placeholder != null) { placeholder.release(); placeholderTexture.release(); placeholder = null; }
+        if (awayReader != null) { awayReader.close(); awayReader = null; }
         thread.quitSafely();
     }
 }

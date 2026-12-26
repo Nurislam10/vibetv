@@ -35,7 +35,7 @@ public final class AirPlayPopupActivity extends Activity
             decoder = service.decoder();
             if (output != null) decoder.surface(output);
             if (resumed) decoder.visible(true);
-            if (resumed) service.attach(AirPlayPopupActivity.this);
+            if (resumed) attach();
         }
         @Override public void onServiceDisconnected(ComponentName name) { service = null; decoder = null; }
     };
@@ -210,7 +210,14 @@ public final class AirPlayPopupActivity extends Activity
             decoder.visible(true);
             if (output != null && output.isValid()) decoder.surface(output);
         }
-        if (service != null) service.attach(this);
+        if (service != null) attach();
+    }
+    private void attach() {
+        service.attach(this);
+        if (!videoRequested) return;
+        // Reopened from Home in the middle of a session: the first-frame event that shows the picture is long past.
+        if (service.mirroring()) picture(true, service.aspect());
+        else finish(); // the sender left meanwhile
     }
     @Override protected void onPause() {
         resumed = false;

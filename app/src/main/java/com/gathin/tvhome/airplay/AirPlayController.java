@@ -186,9 +186,22 @@ public final class AirPlayController {
         });
     }
 
-    /** Never disconnect here: a still picture during a presentation beats a dropped one. */
+    /**
+     * Never disconnect an open viewer: a still picture during a presentation beats a dropped one. With the viewer
+     * closed there is no picture to keep, and Home's way back would lead to a black screen, so end the sharing.
+     * Seen when another app's film takes the TV's video decoder.
+     */
     private void frozen() {
         if (!desired || closed) return;
+        if (video.away()) {
+            Log.w("NeoAirPlay", "Mirror lost its key frame with no viewer: ending the session");
+            dispatch(() -> {
+                if (!desired || !video.away()) return;
+                stopNative();
+                start(requirePin);
+            });
+            return;
+        }
         Log.w("NeoAirPlay", "Mirror lost its key frame: picture is frozen until the sender reconnects");
         main.post(() -> android.widget.Toast.makeText(context,
                 "Сурет жаңармай тұр. Телефоннан экранды қайта қосыңыз.", android.widget.Toast.LENGTH_LONG).show());

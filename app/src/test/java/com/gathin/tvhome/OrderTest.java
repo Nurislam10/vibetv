@@ -106,4 +106,23 @@ public class OrderTest {
         });
         assertEquals(Arrays.asList("c/.C", "a/.A", "m/.M", "n/.N"), tiles);
     }
+
+    @Test
+    public void builtInOrderHoldsUnderAnyDockApps() {
+        Order shipped = Order.decode("tvhome-order 1\ndock \nc/.C\na/.A\n");
+        assertTrue(Order.ranks(shipped, DOCK).isEmpty());
+        Map<String, Integer> r = Order.ranks(Order.under(shipped, DOCK), DOCK);
+        assertEquals(Integer.valueOf(0), r.get("c/.C"));
+        assertEquals(Integer.valueOf(1), r.get("a/.A"));
+        assertNull(Order.under(null, DOCK));
+    }
+
+    @Test
+    public void shippedOrderIsValid() throws java.io.IOException {
+        byte[] file = java.nio.file.Files.readAllBytes(
+                java.nio.file.Paths.get("src/main/assets", Order.DEFAULT_ASSET));
+        Order shipped = Order.decode(new String(file, java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(8, shipped.keys.size());
+        assertTrue(shipped.keys.get(0).startsWith("ru.kinopoisk.yandex.tv/"));
+    }
 }
