@@ -48,7 +48,9 @@ public final class AirPlayService extends Service implements AirPlayController.L
     public String miracastState() { return miracastState; }
     /** The popup's own command just returned this; do not show an older poll result over it. */
     public void miracastState(String state) { miracastState = state; }
+    /** A sender is sharing its screen, whether or not the viewer is open. */
     public boolean mirroring() { return mirroring; }
+    public float aspect() { return aspect; }
     private final Runnable miracastPoll = new Runnable() {
         @Override public void run() {
             miracastIo.execute(() -> {
@@ -73,7 +75,10 @@ public final class AirPlayService extends Service implements AirPlayController.L
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                         } catch (RuntimeException error) { Log.w("NeoMiracast", "Cannot open video", error); }
                     }
-                    miracastShowing = playing;
+                    if (miracastShowing != playing) {
+                        miracastShowing = playing;
+                        publishStatus();
+                    }
                     main.postDelayed(this, 1000);
                 });
             });
@@ -191,15 +196,22 @@ public final class AirPlayService extends Service implements AirPlayController.L
     }
     @Override public void pin(String ignored) {}
     private void publishStatus() {
-        sendBroadcast(new Intent(STATUS).setPackage(getPackageName()).putExtra("ready", enabled && ready));
+        sendBroadcast(new Intent(STATUS).setPackage(getPackageName()).putExtra("ready", enabled && ready)
+                .putExtra("airplay_screen", mirroring).putExtra("miracast_screen", miracastShowing));
     }
     @Override public void picture(boolean visible, float ratio) {
         aspect = ratio;
-        mirroring = visible;
+        mirroring(visible);
         if (screen != null) screen.picture(visible, ratio);
+    }
+    private void mirroring(boolean value) {
+        if (mirroring == value) return;
+        mirroring = value;
+        publishStatus();
     }
     @Override public void incomingVideo() {
         if (!enabled) return;
+        mirroring(true); // before the viewer opens: it closes itself when nobody is sharing
         if (screen != null) { screen.incomingVideo(); return; }
         Log.i("NeoAirPlay", "Incoming mirror: opening viewer before video frames");
         if (!Settings.canDrawOverlays(this)) {

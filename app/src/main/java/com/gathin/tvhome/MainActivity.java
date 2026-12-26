@@ -2484,8 +2484,40 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         @Override public void onReceive(Context context, Intent intent) {
             airPlayReady = intent.getBooleanExtra("ready", false);
             updateAirPlayIndicator();
+            miracastScreen = intent.getBooleanExtra("miracast_screen", false);
+            showScreenReturn(miracastScreen || intent.getBooleanExtra("airplay_screen", false));
         }
     };
+    /** Shown while a phone or computer shares its screen: Back or Home leaves the picture, and this goes back to it. */
+    private TextView screenReturnButton;
+    private boolean miracastScreen;
+
+    private void showScreenReturn(boolean shared) {
+        if (screenReturnButton == null) return;
+        if (!shared && screenReturnButton.isFocused()) airPlayButton.requestFocus();
+        screenReturnButton.setVisibility(shared ? View.VISIBLE : View.GONE);
+    }
+
+    private void addScreenReturnButton() {
+        ViewGroup bar = findViewById(R.id.topButtons);
+        TextView button = new TextView(this, null, 0, R.style.TopButton);
+        screenReturnButton = button;
+        button.setId(View.generateViewId());
+        button.setText(R.string.screen_return);
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_cast, 0, 0, 0);
+        button.setVisibility(View.GONE);
+        button.setOnClickListener(v -> open(miracastScreen
+                ? new Intent(this, com.gathin.tvhome.miracast.MiracastActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                : new Intent(this, com.gathin.tvhome.airplay.AirPlayPopupActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("show_video", true)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(42 * density));
+        lp.setMarginStart(Math.round(10 * density));
+        button.setLayoutParams(lp);
+        bar.addView(button, bar.indexOfChild(airPlayButton));
+        topAppButtons.add(button);
+    }
 
     private void updateAirPlayIndicator() {
         if (airPlayButton == null) return;
@@ -2523,6 +2555,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         button.setLayoutParams(lp);
         bar.addView(button, bar.indexOfChild(btnWifi));
         topAppButtons.add(button);
+        addScreenReturnButton();
         updateAirPlayIndicator();
         IntentFilter statusFilter = new IntentFilter(com.gathin.tvhome.airplay.AirPlayService.STATUS);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(airPlayStatus, statusFilter, Context.RECEIVER_NOT_EXPORTED);

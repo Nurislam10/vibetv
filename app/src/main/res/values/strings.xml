@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wireless_screen">Сымсыз экран</string>
+    <string name="screen_return">Экранға оралу</string>
     <string name="wireless_screen_start">Қосылуды бастау</string>
     <string name="wireless_screen_unavailable">Бұл TV-да Miracast қабылдағышы табылмады.</string>
     <string name="network_scanning">No networks yet. Refresh to scan.</string>

@@ -17,6 +17,14 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
   internet, AirPlay or network ADB meanwhile. Its one radio could not serve the router on 5 GHz and the sender on
   2.4 GHz without losing packets, which broke up the sound. Not confirmed on the TV yet.
 
+## Version 5.12
+
+- While a screen is shared, Home shows **Экранға оралу** ("back to the screen") left of the AirPlay button. Back
+  from an AirPlay picture leaves the sharing on, and this button opens the picture again. It does the same for
+  Android / Windows after the Home key; there, Back still ends the sharing.
+- The AirPlay picture keeps decoding while Home is open, also when the sender turns its screen meanwhile.
+  Not tested on the TV yet.
+
 ## Version 5.11
 
 - Home has a brightness button (the sun, left of Settings). Left and Right change the TV's own backlight from 10 to
