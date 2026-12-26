@@ -30,6 +30,7 @@ public final class AirPlayService extends Service implements AirPlayController.L
     private final Handler main = new Handler(Looper.getMainLooper());
     private final IBinder binder = new LocalBinder();
     private AirPlayController controller;
+    private SpeakerReconnect speaker;
     private MirrorDecoder decoder;
     private AirPlayController.Listener screen;
     private boolean enabled;
@@ -141,6 +142,8 @@ public final class AirPlayService extends Service implements AirPlayController.L
         if (android.os.Build.VERSION.SDK_INT >= 33)
             registerReceiver(statusRequests, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(statusRequests, filter);
+        speaker = new SpeakerReconnect(this, main);
+        speaker.start();
         connectivity = getSystemService(ConnectivityManager.class);
         try { if (connectivity != null) connectivity.registerDefaultNetworkCallback(networks); }
         catch (RuntimeException unavailable) { Log.w("NeoAirPlay", "Network callback unavailable", unavailable); }
@@ -228,6 +231,7 @@ public final class AirPlayService extends Service implements AirPlayController.L
         ready = false;
         publishStatus();
         unregisterReceiver(statusRequests);
+        speaker.stop();
         main.removeCallbacksAndMessages(null);
         miracastIo.shutdownNow();
         helperIo.shutdownNow();
