@@ -811,6 +811,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST);
             else open(systemIntent(Settings.ACTION_SETTINGS));
         });
+        // The remote has its own key for the TV's settings, so the header does not repeat them. The menu that holding
+        // OK here opened, the only way to Launcher settings, is on the AirPlay button instead (settingsAnchor).
+        btnSettings.setVisibility(cfg.topMenu || launcherSettingsButton ? View.VISIBLE : View.GONE);
         btnReorder = findViewById(R.id.btnReorder);
         btnReorder.setOnClickListener(v -> toggleReorder());
         btnReorder.setVisibility(cfg.reorderButton ? View.VISIBLE : View.GONE);
@@ -881,8 +884,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return true;
             }
             int firstButton = firstTopButton().getId();
-            int leftButton = rtlMenuBar ? R.id.btnSettings : firstButton;
-            int rightButton = rtlMenuBar ? firstButton : R.id.btnSettings;
+            int lastButton = lastTopButton().getId();
+            int leftButton = rtlMenuBar ? lastButton : firstButton;
+            int rightButton = rtlMenuBar ? firstButton : lastButton;
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return v.getId() == leftButton;
             return keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v.getId() == rightButton;
         };
@@ -2475,6 +2479,23 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return findViewById(R.id.btnSettings);
     }
 
+    /** The button at the other end of the bar: Settings where it is shown. */
+    private View lastTopButton() {
+        View settings = findViewById(R.id.btnSettings);
+        if (settings.getVisibility() == View.VISIBLE) return settings;
+        ViewGroup bar = findViewById(R.id.topButtons);
+        for (int i = bar.getChildCount() - 1; i >= 0; i--) {
+            if (bar.getChildAt(i).getVisibility() == View.VISIBLE) return bar.getChildAt(i);
+        }
+        return settings;
+    }
+
+    /** The button the launcher menu (hold OK) belongs to. */
+    private View settingsAnchor() {
+        View settings = findViewById(R.id.btnSettings);
+        return settings.getVisibility() == View.VISIBLE ? settings : airPlayButton;
+    }
+
     /** top_bar_apps buttons, in bar order. */
     private final List<View> topAppButtons = new ArrayList<>();
     private TextView airPlayButton;
@@ -2546,6 +2567,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             v.getLocationOnScreen(at);
             open(new Intent(this, com.gathin.tvhome.airplay.AirPlayPopupActivity.class)
                     .putExtra("anchor_x", at[0]).putExtra("anchor_bottom", at[1] + v.getHeight()));
+        });
+        if (settingsAnchor() == button) button.setOnLongClickListener(v -> {
+            showSettingsMenu();
+            return true;
         });
         int pad = Math.round(18 * density);
         button.setPadding(pad, 0, pad, 0);
@@ -3803,7 +3828,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** The header opens launcher settings directly; hold OK keeps the extra home actions available. */
     private void showSettingsMenu() {
-        View anchor = findViewById(R.id.btnSettings);
+        View anchor = settingsAnchor();
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
         PopupWindow popup = glassPopup(panel, (int) (200 * density));
@@ -4035,7 +4060,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void showModuleCardsNow() {
-        View anchor = findViewById(R.id.btnSettings);
+        View anchor = settingsAnchor();
         View panel = getLayoutInflater().inflate(R.layout.popup_cards, root, false);
         if (getResources().getBoolean(R.bool.rtl_menu_bar))
             panel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);

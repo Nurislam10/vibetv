@@ -25,9 +25,13 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 - The AirPlay picture keeps decoding while Home is open, also when the sender turns its screen meanwhile.
   Not tested on the TV yet.
 
+- 5.12.1: the Settings button is gone from Home's top row, as the remote opens the TV's settings itself. The menu
+  that holding OK on it opened (Launcher settings, reorder and so on) now opens by holding OK on **AirPlay**.
+  A theme with `top_menu` or `launcher_settings_button` keeps its button.
+
 ## Version 5.11
 
-- Home has a brightness button (the sun, left of Settings). Left and Right change the TV's own backlight from 10 to
+- Home has a brightness button (the sun, at the right end). Left and Right change the TV's own backlight from 10 to
   100 % in steps of 5, for every app and input. It is the same value as Backlight in the TV's Picture menu.
 - It writes the global setting `picture_backlight`, which MediaTek's settings app hands to the panel. Android's
   `screen_brightness` does nothing on this firmware. On a TV without that setting the button is hidden.
