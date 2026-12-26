@@ -13,10 +13,15 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.AudioPlaybackConfiguration;
 import android.os.Build;
 import android.os.Handler;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
+import android.view.KeyEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,11 +32,18 @@ import java.util.Set;
  * (every wake of this TV), and never again: a speaker that lost power stays silent until the TV is switched off
  * and on. This remembers each speaker that was connected and connects it again while it stays paired.
  * Unpairing it in the TV's settings ends that. Main thread only.
+ *
+ * Android also tells players to pause when the speaker goes, though the sound moves to the TV's own speakers. So
+ * what paused at that moment is told to play on.
  */
 @SuppressLint("MissingPermission") // BLUETOOTH and BLUETOOTH_ADMIN are granted at install up to Android 11.
 final class SpeakerReconnect {
     private static final String TAG = "NeoSpeaker";
     private static final String KNOWN = "speakers";
+    /** The TV needed 1.2 s to move its sound to its own speakers. */
+    static final long RESUME_DELAY_MS = 2_500;
+    /** How long before the loss was reported a pause may have come and still be caused by it. */
+    private static final long PAUSE_LEAD_MS = 1_500;
     private final Context context;
     private final Handler main;
     private final SharedPreferences prefs;
@@ -40,7 +52,20 @@ final class SpeakerReconnect {
     private int attempts;
     private boolean started;
 
+    private AudioManager audio;
+    private boolean playing;
+    private long stoppedAt;
+    private long lostAt;
+
     private final Runnable tick = this::tick;
+    private final Runnable resume = this::resume;
+    private final AudioManager.AudioPlaybackCallback players = new AudioManager.AudioPlaybackCallback() {
+        @Override public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> active) {
+            boolean now = media(active);
+            if (playing && !now) stoppedAt = SystemClock.elapsedRealtime();
+            playing = now;
+        }
+    };
     private final BluetoothProfile.ServiceListener proxy = new BluetoothProfile.ServiceListener() {
         @Override public void onServiceConnected(int profile, BluetoothProfile service) {
             if (!started) { adapter.closeProfileProxy(BluetoothProfile.A2DP, service); return; }
@@ -64,6 +89,9 @@ final class SpeakerReconnect {
                         main.removeCallbacks(tick);
                     } else if (state == BluetoothProfile.STATE_DISCONNECTED && lost(before)) {
                         Log.i(TAG, "Speaker lost");
+                        lostAt = SystemClock.elapsedRealtime();
+                        main.removeCallbacks(resume);
+                        main.postDelayed(resume, RESUME_DELAY_MS);
                         watch();
                     }
                     break;
@@ -95,6 +123,11 @@ final class SpeakerReconnect {
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         context.registerReceiver(events, filter);
+        audio = context.getSystemService(AudioManager.class);
+        if (audio != null) {
+            playing = media(audio.getActivePlaybackConfigurations());
+            audio.registerAudioPlaybackCallback(players, main);
+        }
         adapter.getProfileProxy(context, proxy, BluetoothProfile.A2DP);
     }
 
@@ -102,7 +135,9 @@ final class SpeakerReconnect {
         if (!started) return;
         started = false;
         main.removeCallbacks(tick);
+        main.removeCallbacks(resume);
         context.unregisterReceiver(events);
+        if (audio != null) audio.unregisterAudioPlaybackCallback(players);
         if (a2dp != null) adapter.closeProfileProxy(BluetoothProfile.A2DP, a2dp);
         a2dp = null;
     }
@@ -129,6 +164,16 @@ final class SpeakerReconnect {
         if (!connecting) connect(speakers.get(attempts % speakers.size()));
         attempts++;
         main.postDelayed(tick, delayMs(attempts));
+    }
+
+    private void resume() {
+        // Switching the TV off takes Bluetooth down too; nothing may start playing then.
+        PowerManager power = context.getSystemService(PowerManager.class);
+        if (!started || audio == null || power == null || !power.isInteractive()) return;
+        if (!pausedByLoss(playing, stoppedAt, lostAt)) return;
+        Log.i(TAG, "Resuming what the lost speaker paused");
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY));
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY));
     }
 
     /** Hidden from the SDK, open to apps on Android 11: this TV's Bluetooth asks only for BLUETOOTH_ADMIN. */
@@ -160,6 +205,21 @@ final class SpeakerReconnect {
     private void forget(BluetoothDevice device) {
         Set<String> known = new LinkedHashSet<>(prefs.getStringSet(KNOWN, java.util.Collections.emptySet()));
         if (known.remove(device.getAddress())) prefs.edit().putStringSet(KNOWN, known).apply();
+    }
+
+    /** Only active players are listed. Clicks and voice prompts have other usages. */
+    private static boolean media(List<AudioPlaybackConfiguration> active) {
+        for (AudioPlaybackConfiguration player : active)
+            if (player.getAudioAttributes().getUsage() == AudioAttributes.USAGE_MEDIA) return true;
+        return false;
+    }
+
+    /**
+     * True when sound stopped around the loss and nothing plays now. A film paused earlier stays paused, and while
+     * something plays on (AirPlay does not pause) no other app is woken.
+     */
+    static boolean pausedByLoss(boolean playing, long stoppedAt, long lostAt) {
+        return !playing && stoppedAt != 0 && stoppedAt >= lostAt - PAUSE_LEAD_MS;
     }
 
     /** A failed try also ends in "disconnected"; only a link that was up counts, or the waits would never grow. */

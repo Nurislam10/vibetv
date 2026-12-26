@@ -25,6 +25,13 @@ public class SpeakerReconnectTest {
         assertFalse(SpeakerReconnect.lost(BluetoothProfile.STATE_CONNECTING));
         assertFalse(SpeakerReconnect.lost(BluetoothProfile.STATE_DISCONNECTED));
     }
+    @Test public void onlyAPauseCausedByTheLossIsUndone() {
+        assertTrue(SpeakerReconnect.pausedByLoss(false, 100_090, 100_000));
+        assertTrue(SpeakerReconnect.pausedByLoss(false, 99_500, 100_000));
+        assertFalse(SpeakerReconnect.pausedByLoss(false, 60_000, 100_000)); // paused by hand earlier
+        assertFalse(SpeakerReconnect.pausedByLoss(true, 100_090, 100_000)); // something plays on
+        assertFalse(SpeakerReconnect.pausedByLoss(false, 0, 1_000)); // nothing has played since the start
+    }
     @Test public void headphonesAreLeftAlone() {
         assertTrue(SpeakerReconnect.personal(BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES));
         assertTrue(SpeakerReconnect.personal(BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET));

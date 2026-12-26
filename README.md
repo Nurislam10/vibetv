@@ -15,6 +15,9 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 - The launcher does this itself (`SpeakerReconnect`), not the helper: this TV's Bluetooth asks for `BLUETOOTH_ADMIN`,
   which an app gets at install and the shell user lacks. It is off from Android 12 on.
   Checked on the TV on 2026-12-27: unplugged and plugged in again, the speaker was back on the first try, 17 s after the loss.
+- 5.13.1: Android tells players to pause when the speaker is lost, though the sound moves to the TV's own speakers. The
+  launcher now tells what paused at that moment to play on, 2.5 s later, unless the TV is being switched off or
+  something else is playing. The TV's own volume is kept apart from the speaker's. Not tested on the TV yet.
 
 ## Version 5.10.6
 
