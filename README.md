@@ -5,6 +5,16 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.13
+
+- The TV's Bluetooth speaker comes back by itself after it lost power. Android connects a paired speaker only when
+  Bluetooth comes on, at each wake of the TV, so before this the TV had to be switched off and on.
+- Any speaker that was connected once is remembered while it stays paired; unpairing it in the TV's settings ends
+  that. Tries run every 10 s for 2 minutes, every 30 s up to 10 minutes, then every 2 minutes while the TV is on.
+  Devices that say they are headphones are left alone, as is the speaker while another audio device is connected.
+- The launcher does this itself (`SpeakerReconnect`), not the helper: this TV's Bluetooth asks for `BLUETOOTH_ADMIN`,
+  which an app gets at install and the shell user lacks. It is off from Android 12 on. Not tested on the TV yet.
+
 ## Version 5.10.6
 
 - Miracast: a sender can connect again after it disconnects. Before, the helper went straight back to the old,
