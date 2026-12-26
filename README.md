@@ -13,7 +13,8 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
   that. Tries run every 10 s for 2 minutes, every 30 s up to 10 minutes, then every 2 minutes while the TV is on.
   Devices that say they are headphones are left alone, as is the speaker while another audio device is connected.
 - The launcher does this itself (`SpeakerReconnect`), not the helper: this TV's Bluetooth asks for `BLUETOOTH_ADMIN`,
-  which an app gets at install and the shell user lacks. It is off from Android 12 on. Not tested on the TV yet.
+  which an app gets at install and the shell user lacks. It is off from Android 12 on.
+  Checked on the TV on 2026-12-27: unplugged and plugged in again, the speaker was back on the first try, 17 s after the loss.
 
 ## Version 5.10.6
 
