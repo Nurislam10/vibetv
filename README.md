@@ -28,6 +28,8 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 - 5.12.1: the Settings button is gone from Home's top row, as the remote opens the TV's settings itself. The menu
   that holding OK on it opened (Launcher settings, reorder and so on) now opens by holding OK on **AirPlay**.
   A theme with `top_menu` or `launcher_settings_button` keeps its button.
+- 5.12.2: when another app's film takes the TV's video decoder while AirPlay is shared in the background, the picture
+  cannot resume, so the sharing ends and the sender has to connect again. An open AirPlay picture is never dropped.
 
 ## Version 5.11
 

@@ -72,6 +72,8 @@ public final class MirrorDecoder {
     public synchronized void onFrame(Runnable listener) { frameListener = listener; }
     /** The stream cannot resume by itself: senders do not repeat key frames. Called on a native thread. */
     public synchronized void onLost(Runnable listener) { lostListener = listener; }
+    /** The viewer was closed and has not come back. */
+    public synchronized boolean away() { return away; }
     /** Covering the viewer must not drop the codec: only a key frame could start it again. */
     public synchronized void visible(boolean value) { visible = value; }
     /** Release a surface that is going away, unless a newer viewer has already taken over. */
