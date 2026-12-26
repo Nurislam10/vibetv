@@ -5,6 +5,21 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.14
+
+- Two modes, switched by anybody with the remote. **Демалыс** (rest) is Home as it was. **Жұмыс** (work) shows one
+  dashboard on the whole screen in Home's place, also after the Home key, a restart of the TV, or the end of a shared
+  screen. The button is in Home's top row; from work mode the way back is in the list that OK opens.
+- In work mode Left and Right go to the next dashboard, Up and Down scroll, and OK, Back or Menu open the list:
+  dashboards, adding one, AirPlay / Android / Windows, rest mode. Holding OK on a dashboard renames or removes it.
+  The last one shown is remembered, and the page loads again every 30 minutes, or every 30 s after an error.
+- A dashboard is any `https` page that opens without signing in. It is added by scanning a QR code with a phone on the
+  same Wi-Fi and pasting the link there. That form (`PairingServer`) runs only while the code is on the screen, at a random
+  path, and the page is kept only after **Сақтау** ("save") is pressed on the TV.
+- The list starts empty and stays on the TV: this repository is public, so it holds no one's links.
+- The remote's own app buttons (YouTube and so on) are handled by the TV and still work in work mode.
+- Not tested on the TV yet.
+
 ## Version 5.13
 
 - The TV's Bluetooth speaker comes back by itself after it lost power. Android connects a paired speaker only when

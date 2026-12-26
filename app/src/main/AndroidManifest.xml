@@ -116,6 +116,23 @@
             android:hardwareAccelerated="true"
             android:theme="@style/Theme.TvHome.AirPlayPopup" />
 
+        <!-- Work mode's own Home. A task of its own, so that the Home key, which clears the launcher's task, leaves the
+             loaded page alone. -->
+        <activity
+            android:name=".DashboardActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.gathin.tvhome.work"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
+        <activity
+            android:name=".AddDashboardActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
+
         <activity
             android:name=".MainActivity"
             android:directBootAware="true"

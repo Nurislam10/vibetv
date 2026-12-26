@@ -832,6 +832,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnBrightness.setVisibility(!cfg.topMenu && Backlight.supported(this) ? View.VISIBLE : View.GONE);
         addTopBarApps(cfg.topBarApps, cfg.launchActions);
         addBuiltInAirPlayButton();
+        addWorkModeButton();
         btnInputs.setVisibility(View.GONE);
         iconOnlyButtons = cfg.iconOnlyButtons;
         topMenu = cfg.topMenu;
@@ -1059,6 +1060,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             recreate();
             return;
         }
+        boolean fromWorkMode = root.getVisibility() != View.VISIBLE;
+        if (WorkMode.on(this)) {
+            openWorkMode();
+            return;
+        }
+        root.setVisibility(View.VISIBLE);
         restartIdleClock();
         promptsPaused = false;
         if (grid.getAdapter() == null) grid.setAdapter(adapter);   // dropped by onTrimMemory
@@ -1075,6 +1082,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             default:
                 break;
         }
+        if (fromWorkMode) grid.post(() -> focusTile(0));   // a hidden Home holds no focus to go back to
         if (openLiveTvAfterBoot()) return;
         updateGreeting();
         updatePanel();
@@ -1102,6 +1110,35 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 handler.postDelayed(this::playPetalShower, 450);
             }
         }
+    }
+
+    /** Work mode: the dashboard stands in for Home. Home stays hidden, or its tiles would flash by at every Home press. */
+    private void openWorkMode() {
+        root.setVisibility(View.INVISIBLE);
+        // The Open on start app is for this boot's first Home, not for a switch to rest mode hours later.
+        if (getSharedPreferences(OpenOnStart.BOOT_PREFS, MODE_PRIVATE).getInt(OpenOnStart.BOOT_KEY, -1)
+                != OpenOnStart.boot(this)) OpenOnStart.skipThisBoot(this);
+        startActivity(new Intent(this, DashboardActivity.class));
+        overridePendingTransition(0, 0);
+    }
+
+    private void addWorkModeButton() {
+        ViewGroup bar = findViewById(R.id.topButtons);
+        TextView button = new TextView(this, null, 0, R.style.TopButton);
+        button.setId(View.generateViewId());
+        button.setText(R.string.mode_work);
+        button.setOnClickListener(v -> {
+            WorkMode.set(this, true);
+            openWorkMode();
+        });
+        int pad = Math.round(18 * density);
+        button.setPadding(pad, 0, pad, 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(42 * density));
+        lp.setMarginStart(Math.round(10 * density));
+        button.setLayoutParams(lp);
+        bar.addView(button, bar.indexOfChild(screenReturnButton));
+        topAppButtons.add(button);
     }
 
     /** Launcher settings' change count (Config.SETTINGS_REVISION_KEY); onResume rebuilds Home when it moved. */

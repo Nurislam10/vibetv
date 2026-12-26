@@ -2,6 +2,24 @@
 <resources>
     <string name="wireless_screen">Сымсыз экран</string>
     <string name="screen_return">Экранға оралу</string>
+    <string name="mode_work">Жұмыс режимі</string>
+    <string name="mode_rest">Демалыс режимі</string>
+    <string name="dashboard_add">Дашборд қосу</string>
+    <string name="dashboard_add_steps">1. Телефонды осы Wi\u2011Fi желісіне қосыңыз.\n2. Камерамен QR кодты сканерлеңіз.\n3. Дашбордтың сілтемесін қойып, жіберіңіз.\n4. Бет осы экранда ашылады, сонда «Сақтау» басыңыз.</string>
+    <string name="dashboard_no_network">Теледидар Wi\u2011Fi желісіне қосылмаған. Желіні қосып, қайта ашыңыз.</string>
+    <string name="dashboard_qr">Дашборд қосатын QR код</string>
+    <string name="dashboard_none">Әзірге дашборд жоқ.\nПульттен OK басып, «Дашборд қосу» дегенді таңдаңыз.</string>
+    <string name="dashboard_opening">Ашылуда…</string>
+    <string name="dashboard_failed">Дашборд ашылмады. Интернетті тексеріңіз.\nӨзі қайта көріп жатыр.</string>
+    <string name="dashboard_no_webview">Бұл теледидарда бет ашатын бөлік (WebView) жұмыс істемей тұр.</string>
+    <string name="dashboard_hint">Өзгерту не жою: дашбордта OK түймесін ұстап тұрыңыз</string>
+    <string name="dashboard_change">Атын не сілтемесін өзгерту</string>
+    <string name="dashboard_delete">Тізімнен жою</string>
+    <string name="dashboard_delete_confirm">Жою үшін тағы басыңыз</string>
+    <string name="dashboard_save">Сақтау</string>
+    <string name="dashboard_discard">Сақтамау</string>
+    <string name="dashboard_full">Тізім толы: алдымен біреуін жойыңыз</string>
+    <string name="dashboard_not_saved">Тізімді сақтау мүмкін болмады</string>
     <string name="wireless_screen_start">Қосылуды бастау</string>
     <string name="wireless_screen_unavailable">Бұл TV-да Miracast қабылдағышы табылмады.</string>
     <string name="network_scanning">No networks yet. Refresh to scan.</string>
