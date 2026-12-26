@@ -16,6 +16,9 @@
     <string name="network_connected">Connected to %1$s</string>
     <string name="network_failed">Could not connect</string>
     <string name="network_use_settings">Connect to this network in the TV settings</string>
+    <string name="brightness">Brightness</string>
+    <string name="percent" translatable="false">%1$d%%</string>
+    <string name="brightness_unavailable">The TV did not allow changing the brightness</string>
     <string name="network_close">Close</string>
     <string name="app_uninstall">Uninstall app</string>
     <string name="app_uninstall_failed">Unable to open the uninstall screen.</string>

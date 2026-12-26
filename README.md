@@ -17,6 +17,15 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
   internet, AirPlay or network ADB meanwhile. Its one radio could not serve the router on 5 GHz and the sender on
   2.4 GHz without losing packets, which broke up the sound. Not confirmed on the TV yet.
 
+## Version 5.11
+
+- Home has a brightness button (the sun, left of Settings). Left and Right change the TV's own backlight from 10 to
+  100 % in steps of 5, for every app and input. It is the same value as Backlight in the TV's Picture menu.
+- It writes the global setting `picture_backlight`, which MediaTek's settings app hands to the panel. Android's
+  `screen_brightness` does nothing on this firmware. On a TV without that setting the button is hidden.
+- An app may write it only with `WRITE_SECURE_SETTINGS`. The launcher grants that to itself through the TV's network
+  ADB the first time the button is pressed.
+
 ## Version 5.9
 
 - The Miracast helper starts by itself. After a power loss the launcher connects to the TV's own network ADB

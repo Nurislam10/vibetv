@@ -823,6 +823,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             libraryFromTopBar = true;   // closing it goes back to this button, not to the pill after the last row
         });
         btnLibraryTop.setVisibility(cfg.libraryButton && cfg.appLibrary ? View.VISIBLE : View.GONE);
+        View btnBrightness = findViewById(R.id.btnBrightness);
+        btnBrightness.setOnClickListener(v -> openBrightness());
+        btnBrightness.setVisibility(!cfg.topMenu && Backlight.supported(this) ? View.VISIBLE : View.GONE);
         addTopBarApps(cfg.topBarApps, cfg.launchActions);
         addBuiltInAirPlayButton();
         btnInputs.setVisibility(View.GONE);
@@ -889,9 +892,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnSettings.setOnKeyListener(pillKeys);
         btnReorder.setOnKeyListener(pillKeys);
         btnLibraryTop.setOnKeyListener(pillKeys);
+        btnBrightness.setOnKeyListener(pillKeys);
         for (View button : topAppButtons) button.setOnKeyListener(pillKeys);
         if (advancedEffects) {
-            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnSettings));
+            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnBrightness, btnSettings));
             pills.addAll(topAppButtons);
             for (View button : pills) {
                 button.setOnFocusChangeListener((view, focused) -> view.animate()
@@ -3122,6 +3126,57 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
+    /** The first time, the TV's own ADB lets the launcher write the setting; that takes about a second. */
+    private void openBrightness() {
+        if (Backlight.allowed(this)) {
+            showBrightness();
+            return;
+        }
+        new Thread(() -> {
+            boolean allowed = Backlight.ensureAllowed(getApplicationContext());
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || stopped) return;
+                if (allowed) showBrightness();
+                else Toast.makeText(this, R.string.brightness_unavailable, Toast.LENGTH_LONG).show();
+            });
+        }, "Backlight").start();
+    }
+
+    /** A slider under the button. Each step changes the backlight at once, so the picture itself is the preview. */
+    private void showBrightness() {
+        View anchor = findViewById(topMenu ? R.id.btnSettings : R.id.btnBrightness);
+        View panel = getLayoutInflater().inflate(R.layout.popup_brightness, root, false);
+        PopupWindow popup = glassPopup(panel, (int) (280 * density));
+        TextView value = panel.findViewById(R.id.value);
+        android.widget.SeekBar level = panel.findViewById(R.id.level);
+        int now = Backlight.get(this);
+        level.setMin(Backlight.MIN);
+        level.setMax(Backlight.MAX);
+        level.setKeyProgressIncrement(Backlight.STEP);
+        level.setProgress(now);
+        value.setText(getString(R.string.percent, now));
+        level.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                if (Backlight.set(MainActivity.this, progress)) value.setText(getString(R.string.percent, progress));
+                else {
+                    popup.dismiss();
+                    Toast.makeText(MainActivity.this, R.string.brightness_unavailable, Toast.LENGTH_LONG).show();
+                }
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar bar) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar bar) {}
+        });
+        // OK closes it, like Back.
+        level.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode != KeyEvent.KEYCODE_DPAD_CENTER && keyCode != KeyEvent.KEYCODE_ENTER) return false;
+            if (event.getAction() == KeyEvent.ACTION_UP) popup.dismiss();
+            return true;
+        });
+        dropIn(popup, panel, anchor, getResources().getBoolean(R.bool.rtl_menu_bar) ? Gravity.START : Gravity.END);
+        level.requestFocus();
+    }
+
     /** Network details stay in the launcher, using the same anchored glass popup as Inputs. */
     private void openNetworkPill() {
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
@@ -3698,6 +3753,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             status.setText(network);
             status.setVisibility(View.VISIBLE);
         }
+        if (Backlight.supported(this)) addInputRow(rows, popup, R.drawable.ic_brightness, getString(R.string.brightness), -1, this::openBrightness);
         addInputRow(rows, popup, R.drawable.ic_swap_vert, getString(R.string.reorder), -1, this::toggleReorder);
         if (launcherSettingsButton) {
             addInputRow(rows, popup, R.drawable.ic_home_settings_pill, getString(R.string.launcher_settings), -1,
