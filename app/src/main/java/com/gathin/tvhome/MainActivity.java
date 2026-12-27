@@ -1060,12 +1060,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             recreate();
             return;
         }
-        boolean fromWorkMode = root.getVisibility() != View.VISIBLE;
-        if (WorkMode.on(this)) {
-            openWorkMode();
-            return;
-        }
-        root.setVisibility(View.VISIBLE);
         restartIdleClock();
         promptsPaused = false;
         if (grid.getAdapter() == null) grid.setAdapter(adapter);   // dropped by onTrimMemory
@@ -1082,8 +1076,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             default:
                 break;
         }
-        if (fromWorkMode) grid.post(() -> focusTile(0));   // a hidden Home holds no focus to go back to
-        if (openLiveTvAfterBoot()) return;
+        if (WorkMode.on(this)) {
+            // The Open on start app is for this boot's first Home, not for a switch to rest mode hours later.
+            if (getSharedPreferences(OpenOnStart.BOOT_PREFS, MODE_PRIVATE).getInt(OpenOnStart.BOOT_KEY, -1)
+                    != OpenOnStart.boot(this)) OpenOnStart.skipThisBoot(this);
+        } else if (openLiveTvAfterBoot()) return;
         updateGreeting();
         updatePanel();
         // The network and Inputs pills keep their state while Home is in the background, and callbacks update them
@@ -1112,25 +1109,27 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
-    /** Work mode: the dashboard stands in for Home. Home stays hidden, or its tiles would flash by at every Home press. */
-    private void openWorkMode() {
-        root.setVisibility(View.INVISIBLE);
-        // The Open on start app is for this boot's first Home, not for a switch to rest mode hours later.
-        if (getSharedPreferences(OpenOnStart.BOOT_PREFS, MODE_PRIVATE).getInt(OpenOnStart.BOOT_KEY, -1)
-                != OpenOnStart.boot(this)) OpenOnStart.skipThisBoot(this);
-        startActivity(new Intent(this, DashboardActivity.class));
-        overridePendingTransition(0, 0);
+    /** Same Home, other tiles: Work mode shows the launcher's own tools (WorkTools) instead of the apps. */
+    private void switchMode() {
+        if (reordering) endReorder();   // keeps the order of the apps before the tools take their place
+        WorkMode.set(this, !WorkMode.on(this));
+        workModeButton.setText(WorkMode.on(this) ? R.string.mode_rest : R.string.mode_work);
+        libraryFocusPending = false;
+        lastFocused = 0;
+        lastFocusedKey = null;
+        grid.scrollToPosition(0);
+        reloadApps(true);
     }
+
+    private TextView workModeButton;
 
     private void addWorkModeButton() {
         ViewGroup bar = findViewById(R.id.topButtons);
         TextView button = new TextView(this, null, 0, R.style.TopButton);
         button.setId(View.generateViewId());
-        button.setText(R.string.mode_work);
-        button.setOnClickListener(v -> {
-            WorkMode.set(this, true);
-            openWorkMode();
-        });
+        workModeButton = button;
+        button.setText(WorkMode.on(this) ? R.string.mode_rest : R.string.mode_work);
+        button.setOnClickListener(v -> switchMode());
         int pad = Math.round(18 * density);
         button.setPadding(pad, 0, pad, 0);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -1249,6 +1248,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Read these before reload(): rebinding can move focus to the first tile and overwrite them.
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
+        if (WorkMode.on(this)) {
+            heroArtCache.clear();
+            heroArtKey = null;
+            cards = Collections.emptyList();
+            adapter.showTools(WorkTools.entries(this));
+            lastFocusedKey = returnKey;
+            lastFocused = returnSlot;
+            packageSequence = currentPackageSequence(packageSequence);
+            return;
+        }
         final List<Cards.Card> none = Collections.emptyList();
         // An updated app may bring new artwork; the backdrop is cheap to make again.
         heroArtCache.clear();
@@ -1500,7 +1509,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** The start shared by reorder and edit-dock mode. False when there is nothing to move. */
     private boolean beginReorder() {
-        if (adapter.movableCount() < 2) return false;
+        if (adapter.movableCount() < 2 || WorkMode.on(this)) return false;   // the tools keep their order
         // Before the reload below: once it has dropped the empty slots, the dock row also shows grid apps.
         dockInSession = new HashSet<>();
         dockedAtStart = adapter.dockFilled();
@@ -3883,8 +3892,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             });
         }
         if (moduleCards) addSettingsMenuRow(rows, popup, R.string.module_cards, this::showModuleCards);
-        if (dockRow) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
-        addSettingsMenuRow(rows, popup, R.string.reorder, this::toggleReorder);
+        boolean apps = !WorkMode.on(this);
+        if (dockRow && apps) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
+        if (apps) addSettingsMenuRow(rows, popup, R.string.reorder, this::toggleReorder);
         // A launcher may not restart the TV itself; the Home key helper can open the system power menu instead.
         if (HomeKeyService.canOpenPowerMenu()) addSettingsMenuRow(rows, popup, R.string.power_menu, HomeKeyService::openPowerMenu);
         panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);

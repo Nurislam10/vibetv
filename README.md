@@ -5,20 +5,24 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
-## Version 5.14
+## Version 5.15
 
-- Two modes, switched by anybody with the remote. **Демалыс** (rest) is Home as it was. **Жұмыс** (work) shows one
-  dashboard on the whole screen in Home's place, also after the Home key, a restart of the TV, or the end of a shared
-  screen. The button is in Home's top row; from work mode the way back is in the list that OK opens.
-- In work mode Left and Right go to the next dashboard, Up and Down scroll, and OK, Back or Menu open the list:
-  dashboards, adding one, AirPlay / Android / Windows, rest mode. Holding OK on a dashboard renames or removes it.
-  The last one shown is remembered, and the page loads again every 30 minutes, or every 30 s after an error.
+- Two modes, switched by anybody with the button in Home's top row. **Демалыс** (rest) is Home as it was. **Жұмыс**
+  (work) is the same Home with the launcher's own tools as its tiles, instead of the apps (`WorkTools`).
+  The mode is kept when the TV restarts.
+- **Дашборд**: a list of web pages; the chosen one takes the whole screen. There Left and Right go to the next one,
+  Up and Down scroll, and OK or Back return to the list. Holding OK on one in the list changes or removes it. The page
+  loads again every 30 minutes, or every 30 s after an error.
+- **Таймер**: 1 to 60 minutes, with pause and more time. It runs on after leaving it and opens by itself, with a sound,
+  when the time is up. It does not wake a TV that is off, and a restart of the TV ends it.
+- **Экран көрсету** opens the AirPlay / Android / Windows menu, and **Сағат** the full-screen clock. When a shared
+  screen ends, the TV returns to the tool that was open before.
 - A dashboard is any `https` page that opens without signing in. It is added by scanning a QR code with a phone on the
   same Wi-Fi and pasting the link there. That form (`PairingServer`) runs only while the code is on the screen, at a random
   path, and the page is kept only after **Сақтау** ("save") is pressed on the TV.
 - The list starts empty and stays on the TV: this repository is public, so it holds no one's links.
 - The remote's own app buttons (YouTube and so on) are handled by the TV and still work in work mode.
-- Not tested on the TV yet.
+- 5.14, which opened a dashboard in Home's place, was tried on the TV on 2026-12-27; the 5.15 screens are not tested there yet.
 
 ## Version 5.13
 
