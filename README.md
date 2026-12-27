@@ -5,6 +5,13 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.17
+
+- **Тегіс көрсету** ("show smoothly") in the AirPlay settings, on at first: pictures are shown 0.15 s later, at the pace the
+  sender made them, so a shorter network pause does not show (`PlayoutClock`, `FrameQueue`). The owner's Mac pauses for about
+  0.1 s twice a second, most likely because its Wi-Fi leaves the channel. Switch it off when the mouse must follow at once.
+- The sound is asked to wait as long. Whether it matches the picture on the TV has not been checked yet.
+
 ## Version 5.16
 
 - While an AirPlay screen is shown, its corner tells what really arrives, renewed every second:

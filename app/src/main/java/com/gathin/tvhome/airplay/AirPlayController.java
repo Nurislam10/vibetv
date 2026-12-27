@@ -112,15 +112,17 @@ public final class AirPlayController {
                         new File(context.getFilesDir(), pinRequired ? "neo-airplay.pem" : "neo-airplay-open.pem")
                                 .getAbsolutePath(), false, pinRequired);
                 if (handle == 0) throw new IllegalStateException("AirPlay қабылдағышы іске қосылмады.");
-                NativeBridge.nativeServerAudioConfigure(handle, 0, 95, 0, false, false, true, true, false);
+                announced = quality;
+                video.smooth(announced.smooth());
+                // The sound waits as long as the picture does.
+                NativeBridge.nativeServerAudioConfigure(handle, announced.smooth() ? MirrorDecoder.SMOOTH_MS : 0, 95, 0, false, false, true, true, false);
                 NativeBridge.nativeSetH265Enabled(handle, true); // without HEVC, Macs and iPhones stay at 1080p
                 NativeBridge.nativeSetCodecs(handle, true, true);
                 NativeBridge.nativeSetHlsEnabled(handle, false);
                 NativeBridge.nativeSetFeature(handle, 7, true);
                 NativeBridge.nativeSetFeature(handle, 9, true);
-                announced = quality;
                 Log.i("NeoAirPlay", "Asking senders for " + announced.width() + "x" + announced.height()
-                        + " at " + announced.fps());
+                        + " at " + announced.fps() + (announced.smooth() ? ", smooth" : ""));
                 NativeBridge.nativeSetDisplaySize(handle, announced.width(), announced.height(), announced.fps());
                 NativeBridge.nativeSetPlist(handle, "maxFPS", announced.fps());
                 NativeBridge.nativeSetPlist(handle, "overscanned", 0);

@@ -20,6 +20,7 @@ final class QualityPanel {
     private final View sizeRow;
     private final TextView sizeText;
     private final TextView rateText;
+    private final SwitchView smoothSwitch;
     private final TextView bitrateText;
     private final View applyRow;
     private final TextView applyText;
@@ -49,6 +50,12 @@ final class QualityPanel {
         View rateRow = row(R.drawable.ic_timer, "Кадр жиілігі");
         rateText = text(rateRow);
         choice(rateRow, by -> chosen = chosen.stepRate(by));
+
+        View smoothRow = row(R.drawable.ic_livetv, "Тегіс көрсету");
+        smoothSwitch = smoothRow.findViewById(R.id.toggle);
+        smoothSwitch.setVisibility(View.VISIBLE);
+        text(smoothRow).setText("Жұлқуды жасырады, бірақ сурет 0,15 с кешігеді");
+        smoothRow.setOnClickListener(v -> { chosen = chosen.smooth(!chosen.smooth()); show(); });
 
         // Information, not a control: AirPlay gives the receiver no say in the bitrate.
         View bitrateRow = row(R.drawable.ic_chart, "Битрейт");
@@ -81,6 +88,7 @@ final class QualityPanel {
     private void show() {
         sizeText.setText("‹  " + chosen.sizeName() + " · " + chosen.width() + "×" + chosen.height() + "  ›");
         rateText.setText("‹  " + chosen.fps() + " кадр/с  ›");
+        smoothSwitch.setChecked(chosen.smooth(), true);
         applyRow.setVisibility(chosen.equals(current) ? View.GONE : View.VISIBLE);
     }
 
