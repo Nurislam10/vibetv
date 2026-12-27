@@ -44,6 +44,18 @@ public final class AirPlayPopupActivity extends Activity
     private View miracastRow;
     private TextView miracastHint;
     private SwitchView miracastSwitch;
+    private TextView qualityHint;
+    /** Speed and picture size, opened with OK over a shared screen or from this menu. */
+    private QualityPanel quality;
+    private TextView speedBadge;
+    private long hintUntil;
+    private boolean settingsKeyDown;
+    private final Runnable speedTick = new Runnable() {
+        @Override public void run() {
+            showSpeed();
+            root.postDelayed(this, 1000);
+        }
+    };
     private long confirmOffUntil;
     private boolean miracastBusy;
     private boolean resumed;
@@ -80,7 +92,27 @@ public final class AirPlayPopupActivity extends Activity
         miracastHint = miracastRow.findViewById(R.id.status);
         miracastSwitch = miracastRow.findViewById(R.id.toggle);
         showMiracast("OFF", false);
+        View qualityRow = addRow(rows, R.drawable.ic_picture, "AirPlay сапасы", this::openQuality);
+        qualityRow.findViewById(R.id.toggle).setVisibility(View.GONE);
+        qualityHint = qualityRow.findViewById(R.id.status);
         root.addView(panel, new FrameLayout.LayoutParams(dp(300), -2, Gravity.TOP | Gravity.LEFT));
+        quality = new QualityPanel(this, this::applyQuality);
+        quality.view().setVisibility(View.GONE);
+        FrameLayout.LayoutParams right = new FrameLayout.LayoutParams(dp(360), -2, Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        right.rightMargin = dp(28);
+        root.addView(quality.view(), right);
+        speedBadge = new TextView(this);
+        speedBadge.setTextColor(Color.WHITE);
+        speedBadge.setTextSize(13);
+        speedBadge.setPadding(dp(10), dp(5), dp(10), dp(5));
+        android.graphics.drawable.GradientDrawable dark = new android.graphics.drawable.GradientDrawable();
+        dark.setColor(0xB3000000);
+        dark.setCornerRadius(dp(9));
+        speedBadge.setBackground(dark);
+        speedBadge.setVisibility(View.GONE);
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT);
+        corner.topMargin = corner.rightMargin = dp(18);
+        root.addView(speedBadge, corner);
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             layoutPanel();
             animateMenu();
@@ -114,6 +146,62 @@ public final class AirPlayPopupActivity extends Activity
         airplaySwitch.setChecked(on, true);
         airplayHint.setText(!on ? "Өшірулі" : listening
                 ? "iPhone, Mac-та: «" + AirPlayController.receiverName(false) + "»" : message);
+    }
+
+    private void openQuality() {
+        if (service == null) return;
+        quality.open(service.quality(), service.mirroring());
+        panel.setVisibility(View.GONE);
+        quality.view().setVisibility(View.VISIBLE);
+        quality.focus();
+        showSpeed();
+    }
+    private boolean qualityOpen() { return quality.view().getVisibility() == View.VISIBLE; }
+    private void closeQuality() {
+        if (!qualityOpen()) return;
+        quality.view().setVisibility(View.GONE);
+        if (!videoRequested) {
+            panel.setVisibility(View.VISIBLE);
+            miracastRow.requestFocus();
+        }
+        showSpeed();
+    }
+    private void applyQuality(Quality chosen) {
+        closeQuality();
+        if (service != null) service.quality(chosen); // a shared screen ends here, which closes this viewer
+        showQuality();
+    }
+    private void showQuality() {
+        if (service != null) qualityHint.setText(service.quality().toString());
+    }
+    private void showSpeed() {
+        boolean live = decoder != null && service != null && service.mirroring();
+        if (live) decoder.speed().tick(android.os.SystemClock.elapsedRealtime());
+        if (qualityOpen()) quality.speed(live ? decoder.speedLine() : null, live ? decoder.speed().peak() : 0);
+        boolean show = live && mirroring && !qualityOpen() && Quality.showSpeed(this);
+        speedBadge.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) speedBadge.setText(decoder.speedLine()
+                + (android.os.SystemClock.uptimeMillis() < hintUntil ? "   OK: баптау" : ""));
+    }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        int key = event.getKeyCode();
+        if (qualityOpen() && key == android.view.KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP) closeQuality();
+            return true;
+        }
+        if (mirroring && !qualityOpen() && (key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                || key == android.view.KeyEvent.KEYCODE_ENTER || key == android.view.KeyEvent.KEYCODE_MENU)) {
+            // On release, so that the same press does not also choose the first row. The press must have begun here:
+            // the viewer can open under a finger that is still on Home's button.
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                if (event.getRepeatCount() == 0) settingsKeyDown = true;
+            } else if (settingsKeyDown) {
+                settingsKeyDown = false;
+                if (!event.isCanceled()) openQuality();
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     private void toggleMiracast() {
@@ -164,6 +252,7 @@ public final class AirPlayPopupActivity extends Activity
         if (videoRequested) {
             incomingVideo();
         } else {
+            quality.view().setVisibility(View.GONE);
             picture(false, aspect);
             menuAnimationPending = true;
             panel.post(() -> { layoutPanel(); animateMenu(); });
@@ -211,9 +300,12 @@ public final class AirPlayPopupActivity extends Activity
             if (output != null && output.isValid()) decoder.surface(output);
         }
         if (service != null) attach();
+        root.removeCallbacks(speedTick);
+        root.post(speedTick);
     }
     private void attach() {
         service.attach(this);
+        showQuality();
         if (!videoRequested) return;
         // Reopened from Home in the middle of a session: the first-frame event that shows the picture is long past.
         if (service.mirroring()) picture(true, service.aspect());
@@ -221,6 +313,7 @@ public final class AirPlayPopupActivity extends Activity
     }
     @Override protected void onPause() {
         resumed = false;
+        root.removeCallbacks(speedTick);
         if (service != null) service.detach(this);
         if (decoder != null) decoder.visible(false);
         super.onPause();
@@ -246,6 +339,7 @@ public final class AirPlayPopupActivity extends Activity
         menuAnimationPending = false;
         panel.animate().cancel();
         panel.setVisibility(View.GONE);
+        if (!mirroring) quality.view().setVisibility(View.GONE);
         root.setBackgroundColor(Color.BLACK);
         video.setVisibility(View.VISIBLE);
     }
@@ -257,13 +351,15 @@ public final class AirPlayPopupActivity extends Activity
             return;
         }
         visible = visible && videoRequested;
+        if (visible && !mirroring) hintUntil = android.os.SystemClock.uptimeMillis() + 10_000;
         mirroring = visible;
         aspect = ratio;
         fitVideo();
         root.setBackgroundColor(visible ? Color.BLACK : Color.TRANSPARENT);
         video.setVisibility(visible ? View.VISIBLE : View.GONE);
-        panel.setVisibility(visible ? View.GONE : View.VISIBLE);
-        if (!visible) miracastRow.requestFocus();
+        panel.setVisibility(visible || qualityOpen() ? View.GONE : View.VISIBLE);
+        showSpeed();
+        if (panel.getVisibility() == View.VISIBLE) miracastRow.requestFocus();
     }
     @Override public void surfaceCreated(SurfaceHolder holder) {
         output = holder.getSurface();

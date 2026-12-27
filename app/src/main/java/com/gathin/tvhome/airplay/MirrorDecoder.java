@@ -19,8 +19,9 @@ import java.nio.ByteBuffer;
 public final class MirrorDecoder {
     private MediaCodec codec;
     private Surface surface;
-    private int width = 1920;
-    private int height = 1080;
+    // Volatile: the readout must not wait for the lock, which a stalled codec can hold.
+    private volatile int width = 1920;
+    private volatile int height = 1080;
     private boolean firstPicture;
     private boolean closed;
     private byte[] pendingConfig;
@@ -29,7 +30,7 @@ public final class MirrorDecoder {
     private final java.util.ArrayDeque<Packet> backlog = new java.util.ArrayDeque<>();
     private int backlogBytes;
     private boolean replaying;
-    private boolean codecH265;
+    private volatile boolean codecH265;
     /** The viewer's surface is gone but the codec lives on, drawing nothing. */
     private boolean parked;
     private SurfaceTexture placeholderTexture;
@@ -47,6 +48,15 @@ public final class MirrorDecoder {
             android.os.Process.THREAD_PRIORITY_DISPLAY);
     private final MediaCodec.BufferInfo outputInfo = new MediaCodec.BufferInfo();
     private final Handler drainHandler;
+    /** Smooth mode: pictures wait here so that short network pauses do not show. */
+    static final int SMOOTH_MS = 150;
+    private volatile boolean smooth;
+    private final PlayoutClock clock = new PlayoutClock(SMOOTH_MS * 1_000_000L);
+    private final FrameQueue waiting = new FrameQueue(BACKLOG_BYTES);
+    private int session;
+    /** The sender left, and the codec is still to be released. */
+    private volatile boolean ended;
+    private final StreamSpeed speed = new StreamSpeed();
     private Runnable frameListener = () -> {};
     private Runnable lostListener = () -> {};
     /** When undecodable pictures started arriving with no codec (no IDR to restart from); 0 = not waiting. */
@@ -68,7 +78,14 @@ public final class MirrorDecoder {
     public MirrorDecoder() {
         thread.start();
         drainHandler = new Handler(thread.getLooper());
+        new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY);
+            waiting.run();
+        }, "AirPlayPlayout").start();
     }
+    public StreamSpeed speed() { return speed; }
+    /** For the readout, e.g. "23,4 Мбит/с · 58 кадр/с · 3840×2160 HEVC". */
+    public String speedLine() { return speed.line(width, height, codecH265); }
     public synchronized void onFrame(Runnable listener) { frameListener = listener; }
     /** The stream cannot resume by itself: senders do not repeat key frames. Called on a native thread. */
     public synchronized void onLost(Runnable listener) { lostListener = listener; }
@@ -118,7 +135,7 @@ public final class MirrorDecoder {
         replaying = true;
         try {
             Packet p;
-            // feed() appends while this runs (queue() releases the lock), so order is preserved.
+            // present() appends while this runs (queue() releases the lock), so order is preserved.
             while ((p = backlog.poll()) != null) {
                 backlogBytes -= p.data.length;
                 decode(p.data, p.time, p.h265);
@@ -134,13 +151,37 @@ public final class MirrorDecoder {
         backlog.add(new Packet(data.clone(), time, h265));
         backlogBytes += data.length;
     }
-    public synchronized void resolution(int w, int h) {
+    /** Set only between sessions. */
+    public void smooth(boolean value) { smooth = value; }
+    /** Queued like the pictures: those before it still have the old size. */
+    public void resolution(int w, int h) {
+        if (ended) finishEnd();
+        if (smooth) later(() -> resize(w, h), System.nanoTime(), 0);
+        else resize(w, h);
+    }
+    public void feed(byte[] data, long timeNs, boolean h265) {
+        if (ended) finishEnd();
+        if (!smooth) { present(data, timeNs, h265); return; }
+        long due;
+        synchronized (clock) { due = clock.due(timeNs, System.nanoTime()); }
+        byte[] kept = data.clone();
+        later(() -> present(kept, timeNs, h265), due, kept.length);
+    }
+    private void later(Runnable task, long due, int size) {
+        final int current;
+        synchronized (this) { current = session; }
+        waiting.add(() -> {
+            // A picture taken from the queue just before a reset must not start the next session.
+            synchronized (MirrorDecoder.this) { if (session == current) task.run(); }
+        }, due, size);
+    }
+    private synchronized void resize(int w, int h) {
         if (width != w || height != h) { resetCodec(); clearBacklog(); }
         width = w;
         height = h;
     }
 
-    public synchronized void feed(byte[] data, long timeNs, boolean h265) {
+    private synchronized void present(byte[] data, long timeNs, boolean h265) {
         if (closed || data.length == 0) return;
         if (replaying) { keep(data, timeNs, h265, false); return; }
         if (!backlog.isEmpty() && surface != null && surface.isValid()) replay();
@@ -263,6 +304,7 @@ public final class MirrorDecoder {
             int picture = held;
             held = -1;
             codec.releaseOutputBuffer(picture, true);
+            speed.drawn();
             if (!firstPicture) { firstPicture = true; frameListener.run(); }
         }
     }
@@ -286,11 +328,19 @@ public final class MirrorDecoder {
         return awayReader.getSurface();
     }
 
+    /** Returns at once, without a lock. {@link #finishEnd} does the work, at the latest before the next session's data. */
+    public void end() { ended = true; }
+    public synchronized void finishEnd() { if (ended) reset(); }
     public synchronized void reset() {
+        session++;
+        waiting.clear();
+        synchronized (clock) { clock.reset(); }
         resetCodec();
+        speed.reset();
         away = false;
         pendingConfig = null;
         clearBacklog();
+        ended = false; // last: feed() reads it without the lock
     }
     private void resetCodec() {
         drainHandler.removeCallbacks(drainTask);
@@ -311,6 +361,7 @@ public final class MirrorDecoder {
         pendingConfig = null;
         if (placeholder != null) { placeholder.release(); placeholderTexture.release(); placeholder = null; }
         if (awayReader != null) { awayReader.close(); awayReader = null; }
+        waiting.close();
         thread.quitSafely();
     }
 }

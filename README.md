@@ -5,6 +5,28 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.17
+
+- **Тегіс көрсету** ("show smoothly") in the AirPlay settings, on at first: pictures are shown 0.15 s later, at the pace the
+  sender made them, so a shorter network pause does not show (`PlayoutClock`, `FrameQueue`). The owner's Mac pauses for about
+  0.1 s twice a second, most likely because its Wi-Fi leaves the channel. Switch it off when the mouse must follow at once.
+- 5.17.1: the receiver could crash when a sender disconnected (seen once, on 5.16.0; it was back after 4 s). The native
+  library frees a session that its video thread still uses for a moment, and releasing the codec in that moment made it long.
+  The codec is now released afterwards. The library itself is unchanged, so a very small chance remains.
+- The sound is asked to wait as long. Whether it matches the picture on the TV has not been checked yet.
+
+## Version 5.16
+
+- While an AirPlay screen is shown, its corner tells what really arrives, renewed every second:
+  `23,4 Мбит/с · 58 кадр/с · 3840×2160 HEVC` (`StreamSpeed`). A still picture sends almost nothing, so the readout then
+  says that it is still. `40/58 кадр/с` means the TV showed 40 of 58 pictures.
+- OK over the shared screen opens the settings: the readout on or off, the resolution (4K, 1440p, 1080p, 720p) and the
+  frame rate (60, 30). They are also in Home's AirPlay menu, under **AirPlay сапасы** (`Quality`, `QualityPanel`).
+- AirPlay tells a sender the size and frame rate only while it connects, so **Қолдану** ("apply") ends the sharing and
+  the sender has to choose the TV again.
+- There is no bitrate setting: AirPlay has no field for it, and the Mac or iPhone picks it from the size and frame rate.
+  The settings show the current and the highest rate instead. Not checked on the TV yet.
+
 ## Version 5.15
 
 - Two modes, switched by anybody with the button in Home's top row. **Демалыс** (rest) is Home as it was. **Жұмыс**
