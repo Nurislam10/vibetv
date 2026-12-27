@@ -6,7 +6,6 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.drawable.GradientDrawable;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
@@ -70,7 +69,7 @@ public final class TimerActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setPadding(0, dp(28), 0, dp(36));
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF2A1710, 0xFF0B0808}));
+        root.setBackgroundColor(0xFF17120F);   // one plain colour, as the owner asked
         title = new TextView(this);
         title.setTextColor(0xE6FFFFFF);
         title.setTextSize(24);
