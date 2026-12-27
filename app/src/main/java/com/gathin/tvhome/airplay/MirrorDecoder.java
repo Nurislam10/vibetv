@@ -54,6 +54,8 @@ public final class MirrorDecoder {
     private final PlayoutClock clock = new PlayoutClock(SMOOTH_MS * 1_000_000L);
     private final FrameQueue waiting = new FrameQueue(BACKLOG_BYTES);
     private int session;
+    /** The sender left, and the codec is still to be released. */
+    private volatile boolean ended;
     private final StreamSpeed speed = new StreamSpeed();
     private Runnable frameListener = () -> {};
     private Runnable lostListener = () -> {};
@@ -153,10 +155,12 @@ public final class MirrorDecoder {
     public void smooth(boolean value) { smooth = value; }
     /** Queued like the pictures: those before it still have the old size. */
     public void resolution(int w, int h) {
+        if (ended) finishEnd();
         if (smooth) later(() -> resize(w, h), System.nanoTime(), 0);
         else resize(w, h);
     }
     public void feed(byte[] data, long timeNs, boolean h265) {
+        if (ended) finishEnd();
         if (!smooth) { present(data, timeNs, h265); return; }
         long due;
         synchronized (clock) { due = clock.due(timeNs, System.nanoTime()); }
@@ -324,6 +328,9 @@ public final class MirrorDecoder {
         return awayReader.getSurface();
     }
 
+    /** Returns at once, without a lock. {@link #finishEnd} does the work, at the latest before the next session's data. */
+    public void end() { ended = true; }
+    public synchronized void finishEnd() { if (ended) reset(); }
     public synchronized void reset() {
         session++;
         waiting.clear();
@@ -333,6 +340,7 @@ public final class MirrorDecoder {
         away = false;
         pendingConfig = null;
         clearBacklog();
+        ended = false; // last: feed() reads it without the lock
     }
     private void resetCodec() {
         drainHandler.removeCallbacks(drainTask);

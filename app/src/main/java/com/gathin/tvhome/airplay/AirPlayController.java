@@ -329,7 +329,18 @@ public final class AirPlayController {
     }
     public void onConnectionInit() {}
     public void onConnectionDestroy() {}
-    public void onConnectionReset(int reason) { videoSession.set(false); video.reset(); picture(false); }
+    public void onConnectionReset(int reason) { sessionEnded(); }
+    /**
+     * Must return at once. When the sender leaves, the library's video thread calls this and then uses its session once
+     * more, while another thread frees that session without waiting for it. Releasing the codec here gave it the time to:
+     * the receiver crashed in logger_log on 2026-12-28.
+     */
+    private void sessionEnded() {
+        videoSession.set(false);
+        video.end();
+        dispatch(video::finishEnd);
+        picture(false);
+    }
     public void onDisplayPin(String value) {
         main.post(() -> { if (requirePin && desired) listener.pin(value); });
     }
@@ -340,7 +351,7 @@ public final class AirPlayController {
     public void onMirrorRunning(boolean running) {
         if (running && desired && videoSession.compareAndSet(false, true))
             main.post(listener::incomingVideo);
-        if (!running) { videoSession.set(false); video.reset(); picture(false); }
+        if (!running) sessionEnded();
     }
     // Direct HLS/video URL mode is not advertised: this build implements screen mirroring + audio.
     public void onVideoPlay(String url, float position) {}

@@ -10,6 +10,9 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 - **Тегіс көрсету** ("show smoothly") in the AirPlay settings, on at first: pictures are shown 0.15 s later, at the pace the
   sender made them, so a shorter network pause does not show (`PlayoutClock`, `FrameQueue`). The owner's Mac pauses for about
   0.1 s twice a second, most likely because its Wi-Fi leaves the channel. Switch it off when the mouse must follow at once.
+- 5.17.1: the receiver could crash when a sender disconnected (seen once, on 5.16.0; it was back after 4 s). The native
+  library frees a session that its video thread still uses for a moment, and releasing the codec in that moment made it long.
+  The codec is now released afterwards. The library itself is unchanged, so a very small chance remains.
 - The sound is asked to wait as long. Whether it matches the picture on the TV has not been checked yet.
 
 ## Version 5.16
