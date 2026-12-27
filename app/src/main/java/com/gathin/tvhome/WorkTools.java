@@ -6,9 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -23,20 +21,19 @@ import java.util.List;
  * tool is one more line here. Their banners are drawn, so they need no artwork.
  */
 enum WorkTools {
-    DASHBOARDS(DashboardActivity.class, R.string.tool_dashboards, R.drawable.ic_chart, 0xFF2F6BFF, 0xFF1B2F8F),
-    TIMER(TimerActivity.class, R.string.tool_timer, R.drawable.ic_timer, 0xFFFF8A3D, 0xFFB8321F),
-    SCREEN(AirPlayPopupActivity.class, R.string.tool_screen, R.drawable.ic_cast, 0xFF22B8A6, 0xFF0B5563),
-    CLOCK(ClockActivity.class, R.string.tool_clock, R.drawable.ic_clock, 0xFF8B6CF0, 0xFF3E2A8C);
+    DASHBOARDS(DashboardActivity.class, R.string.tool_dashboards, R.drawable.ic_chart, 0xFF2456D6),
+    TIMER(TimerActivity.class, R.string.tool_timer, R.drawable.ic_timer, 0xFFD9602A),
+    SCREEN(AirPlayPopupActivity.class, R.string.tool_screen, R.drawable.ic_cast, 0xFF14877F),
+    CLOCK(ClockActivity.class, R.string.tool_clock, R.drawable.ic_clock, 0xFF6A4FD0);
 
     private final Class<? extends Activity> screen;
-    private final int label, icon, top, bottom;
+    private final int label, icon, color;
 
-    WorkTools(Class<? extends Activity> screen, int label, int icon, int top, int bottom) {
+    WorkTools(Class<? extends Activity> screen, int label, int icon, int color) {
         this.screen = screen;
         this.label = label;
         this.icon = icon;
-        this.top = top;
-        this.bottom = bottom;
+        this.color = color;
     }
 
     static List<AppAdapter.Entry> entries(Context context) {
@@ -44,7 +41,7 @@ enum WorkTools {
         for (WorkTools tool : values()) {
             String label = context.getString(tool.label);
             tiles.add(new AppAdapter.Entry(AppAdapter.Entry.TOOL, label, new ComponentName(context, tool.screen),
-                    tool.banner(context, label), null, null, tool.top));
+                    tool.banner(context, label), null, null, tool.color));
         }
         return tiles;
     }
@@ -61,7 +58,7 @@ enum WorkTools {
         return open;
     }
 
-    /** The icon over the name on a gradient, at the focused tile's size so that the zoom keeps it sharp. */
+    /** The icon over the name on one plain colour, at the focused tile's size so that the zoom keeps it sharp. */
     private Drawable banner(Context context, String text) {
         float density = context.getResources().getDisplayMetrics().density;
         float unit = density * 1.12f;
@@ -70,10 +67,8 @@ enum WorkTools {
         bitmap.setDensity(context.getResources().getDisplayMetrics().densityDpi);
         bitmap.setHasAlpha(false);
         Canvas canvas = new Canvas(bitmap);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-        paint.setShader(new LinearGradient(0, 0, w, h, top, bottom, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, 0, w, h, paint);
-        paint.setShader(null);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        canvas.drawColor(color);
         Drawable mark = context.getDrawable(icon);
         int side = Math.round(40 * unit), y = Math.round(17 * unit);
         mark.setBounds((w - side) / 2, y, (w + side) / 2, y + side);

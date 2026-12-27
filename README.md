@@ -25,6 +25,9 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 - 5.14, which opened a dashboard in Home's place, was replaced the same day. The 5.15.0 screens, the timer's end among them, were checked on the TV on 2026-12-27.
 - 5.15.1: tidier dashboard cards and icons, the clock's date in Kazakh, and the sharing menu no longer covers the title,
   and the timer has a plain background.
+- 5.15.2: plain colours instead of gradients on Home, its buttons, menus and tiles, the dashboard list and the clock, as
+  gradients looked uneven on this TV. The background still follows the focused tile (`glow_style` `solid`). The focus is
+  a plain rim (`glass_style` `rim`). A theme can set the old looks again.
 
 ## Version 5.13
 

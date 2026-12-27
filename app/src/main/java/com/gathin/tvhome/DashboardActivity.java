@@ -357,7 +357,7 @@ public final class DashboardActivity extends Activity {
         cards.setClipToPadding(false);
         column.addView(cards);
         picker = new ScrollView(this);
-        picker.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF131A33, 0xFF07090F}));
+        picker.setBackgroundColor(0xFF0E1328);
         picker.setVerticalScrollBarEnabled(false);
         picker.setFocusable(false);
         picker.setClipToPadding(false);
@@ -414,8 +414,8 @@ public final class DashboardActivity extends Activity {
         card.setContentDescription(name);
         int width = (getResources().getDisplayMetrics().widthPixels - dp(120) - PICKER_COLUMNS * dp(16)) / PICKER_COLUMNS;
         StateListDrawable background = new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_focused}, plate(0xFFFFFFFF, 0xFFE4E9F5));
-        background.addState(new int[0], plate(0xFF2A3E80, 0xFF1B2750));
+        background.addState(new int[]{android.R.attr.state_focused}, plate(0xFFFFFFFF));
+        background.addState(new int[0], plate(0xFF253567));
         card.setBackground(background);
         card.setFocusable(true);
         card.setClickable(true);
@@ -430,8 +430,9 @@ public final class DashboardActivity extends Activity {
         return card;
     }
 
-    private GradientDrawable plate(int top, int bottom) {
-        GradientDrawable plate = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
+    private GradientDrawable plate(int color) {
+        GradientDrawable plate = new GradientDrawable();
+        plate.setColor(color);
         plate.setCornerRadius(16 * density);
         return plate;
     }
