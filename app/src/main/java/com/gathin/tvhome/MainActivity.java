@@ -91,6 +91,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import android.util.LruCache;
 
 /**
  * tvOS style home: black, a pinned dock row, an app grid, and one glass highlight that springs between tiles.
@@ -520,6 +523,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         heroArt = findViewById(R.id.heroArt);
         cinematic = cfg.cinematicHome;
         glowStyle = cfg.glowStyle;
+        glowBase = cfg.backgroundColor;
+        smoothGlow = ambientGlow && !cinematic && Config.GLOW_RADIAL.equals(glowStyle)
+                && cfg.skyIntensity == 0 && cfg.wallpapers.isEmpty();
         heroDotsShown = cfg.cinematicDots;
         cinematicWhiteFocus = cfg.cinematicWhiteFocus;
         heroArtAlpha = cfg.cinematicArt / 100f;
@@ -1360,6 +1366,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         grid.getRecycledViewPool().clear();
         heroArtCache.clear();
         heroArtKey = null;
+        glows.evictAll();   // the one on screen stays
         wallpaperPlayer.releaseForMemoryPressure();
         tileRefresh.invalidate();
     }
@@ -1383,6 +1390,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
         if (airPlayStatusRegistered) unregisterReceiver(airPlayStatus);
+        if (glowPainter != null) glowPainter.shutdown();
         if (gameDay != null) gameDay.shutdown();
         unregisterReceiver(packageReceiver);
         wallpaperPlayer.close();
@@ -1940,9 +1948,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 hero.setTranslationX(12 * density);
                 hero.animate().alpha(1f).translationX(0f).setDuration(200).start();
             }).start();
-            if (ambientGlow && advancedEffects) {
+            if (ambientGlow && advancedEffects && !smoothGlow) {
                 transitionAmbient(color);
             } else if (ambientGlow && color != ambientColor) {
+                prepareGlow(color);
                 ambient.animate().alpha(0.35f).setDuration(200).withEndAction(() -> {
                     setAmbient(color);
                     ambient.animate().alpha(1f).setDuration(500).start();
@@ -2100,6 +2109,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void setAmbient(int color) {
         if (color == ambientColor && ambient.getBackground() != null) return;
         ambientColor = color;
+        if (smoothGlow) {
+            Bitmap ready = glows.get(color);
+            if (ready != null) showGlow(ready);
+            else prepareGlow(color);   // shown as soon as it is painted
+            return;
+        }
         BitmapDrawable glow = (BitmapDrawable) ambient.getBackground();
         if (glow == null) {
             int w = 480;
@@ -2116,8 +2131,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         new int[]{0xA6FFFFFF, 0x47FFFFFF, 0x00FFFFFF},
                         new float[]{0f, 0.5f, 1f},
                         Shader.TileMode.CLAMP));
-            } else if (Config.GLOW_SOLID.equals(glowStyle)) {
-                paint.setColor(0x2EFFFFFF);   // one dark shade over the whole screen: nothing for the panel to band
             } else if (Config.GLOW_HORIZON.equals(glowStyle)) {
                 // The colour washes down from the top edge and fades out three quarters of the way down,
                 // with a brighter band along the top like light over a horizon.
@@ -2146,6 +2159,40 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // The default tint mode, SRC_IN, keeps the mask's alpha and takes the colour from the tint.
         glow.setTint(0xFF000000 | color);
     }
+
+    /** The default glow over a plain background: painted in its final colours without steps (SmoothGradient). */
+    private boolean smoothGlow;
+    /** One picture (2 MB) per tile colour, for the tiles gone over last. */
+    private final LruCache<Integer, Bitmap> glows = new LruCache<>(6);
+    private final Set<Integer> glowsPending = new HashSet<>();
+    private ExecutorService glowPainter;
+
+    /** Paints this colour's glow off the main thread, about 20 ms or more of work; setAmbient shows it. */
+    private void prepareGlow(int color) {
+        if (!smoothGlow || glows.get(color) != null || !glowsPending.add(color)) return;
+        if (glowPainter == null) glowPainter = Executors.newSingleThreadExecutor();
+        int base = glowBase, w = 960, h = 540;
+        glowPainter.execute(() -> {
+            int[] pixels = SmoothGradient.glow(w, h, w * 0.32f, h * 0.42f, w * 0.62f, 0.36f, color, base);
+            Bitmap picture = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888);
+            picture.setHasAlpha(false);
+            runOnUiThread(() -> {
+                glowsPending.remove(color);
+                if (isDestroyed()) return;
+                glows.put(color, picture);
+                if (color == ambientColor) showGlow(picture);
+            });
+        });
+    }
+
+    private void showGlow(Bitmap picture) {
+        BitmapDrawable glow = new BitmapDrawable(getResources(), picture);
+        glow.setGravity(Gravity.FILL);
+        glow.setFilterBitmap(false);   // smoothing would average the fine noise away and bring the steps back
+        ambient.setBackground(glow);
+    }
+
+    private int glowBase;
 
     private void transitionAmbient(int color) {
         // A rapid focus change continues from the colour actually displayed on screen.
@@ -2192,6 +2239,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             ambient.animate().alpha(1f).setDuration(300).start();
             return;
         }
+        prepareGlow(color);
         // The same dip-and-swap as the dock's top shelf.
         ambient.animate().alpha(0.35f).setDuration(ambient.getAlpha() > 0.35f ? 200 : 0).withEndAction(() -> {
             setAmbient(color);

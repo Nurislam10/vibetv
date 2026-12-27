@@ -5,7 +5,9 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -357,7 +359,12 @@ public final class DashboardActivity extends Activity {
         cards.setClipToPadding(false);
         column.addView(cards);
         picker = new ScrollView(this);
-        picker.setBackgroundColor(0xFF0E1328);
+        int w = getResources().getDisplayMetrics().widthPixels / 2, h = getResources().getDisplayMetrics().heightPixels / 2;
+        BitmapDrawable backdrop = new BitmapDrawable(getResources(), Bitmap.createBitmap(
+                SmoothGradient.linear(w, h, 0, 1, 0xFF131A33, 0xFF07090F), w, h, Bitmap.Config.ARGB_8888));
+        backdrop.setGravity(Gravity.FILL);
+        backdrop.setFilterBitmap(false);
+        picker.setBackground(backdrop);
         picker.setVerticalScrollBarEnabled(false);
         picker.setFocusable(false);
         picker.setClipToPadding(false);
@@ -414,8 +421,8 @@ public final class DashboardActivity extends Activity {
         card.setContentDescription(name);
         int width = (getResources().getDisplayMetrics().widthPixels - dp(120) - PICKER_COLUMNS * dp(16)) / PICKER_COLUMNS;
         StateListDrawable background = new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_focused}, plate(0xFFFFFFFF));
-        background.addState(new int[0], plate(0xFF253567));
+        background.addState(new int[]{android.R.attr.state_focused}, plate(0xFFFFFFFF, 0xFFE4E9F5));
+        background.addState(new int[0], plate(0xFF2A3E80, 0xFF1B2750));
         card.setBackground(background);
         card.setFocusable(true);
         card.setClickable(true);
@@ -430,9 +437,8 @@ public final class DashboardActivity extends Activity {
         return card;
     }
 
-    private GradientDrawable plate(int color) {
-        GradientDrawable plate = new GradientDrawable();
-        plate.setColor(color);
+    private GradientDrawable plate(int top, int bottom) {
+        GradientDrawable plate = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
         plate.setCornerRadius(16 * density);
         return plate;
     }

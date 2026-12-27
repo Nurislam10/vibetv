@@ -1,6 +1,5 @@
 package com.gathin.tvhome;
 
-import android.animation.ArgbEvaluator;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
@@ -8,11 +7,12 @@ import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.TransitionDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.DisplayMetrics;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextClock;
@@ -39,9 +39,8 @@ final class ClockScene {
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("kk-KZ"));
     private static final long MOVE_MS = 60_000L;
-    /** The glow's colour change: 16 steps over 8 s. Animated per frame it redrew the full-screen gradient ~480 times. */
-    private static final int GLOW_STEPS = 16;
-    private static final long GLOW_STEP_MS = 500L;
+    /** The next glow fades in over the last one, once a minute. */
+    private static final int GLOW_FADE_MS = 2_000;
     /** Deep, low-brightness glow colours; the glow is drawn at partial alpha on black. */
     private static final int[] PALETTE = {0xFF2B5CFF, 0xFF00A39A, 0xFF8A3FFC, 0xFFE0661B, 0xFFD6336C};
 
@@ -49,9 +48,9 @@ final class ClockScene {
     private final Random random = new Random();
     private final View content;
     private final ImageView ambient;
-    private final GradientDrawable glow;
+    /** Counts glow paintings: one that a newer one or stop() has overtaken is dropped. Main thread only. */
+    private int glowGeneration;
     private int colorIndex;
-    private int glowColor;
     /** clock_wallpaper or clock_glow false: something else (a picture, or plain black) replaced the coloured glow. */
     private boolean wallpaperShown;
     /** clock_wallpaper: the picture start() decodes, its darkening, and the resources to draw it with. */
@@ -81,8 +80,8 @@ final class ClockScene {
         @Override
         public void run() {
             showDate();
+            colorIndex = (colorIndex + 1) % PALETTE.length;
             moveClock();
-            shiftGlow();
             advanceWallpaper();
             handler.postDelayed(this, MOVE_MS);
         }
@@ -93,13 +92,7 @@ final class ClockScene {
         content = root.findViewById(R.id.dreamContent);
         date = root.findViewById(R.id.dreamDate);
         ambient = root.findViewById(R.id.dreamAmbient);
-        glow = new GradientDrawable();
-        glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        ambient.setBackground(glow);
-        ambient.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
-                glow.setGradientRadius((r - l) * 0.55f));
         colorIndex = random.nextInt(PALETTE.length);
-        setGlow(PALETTE[colorIndex]);
     }
 
     void start() {
@@ -117,6 +110,7 @@ final class ClockScene {
     void stop() {
         handler.removeCallbacksAndMessages(null);   // the tick and any glow steps still queued
         content.animate().cancel();
+        glowGeneration++;
         wallpaperGeneration++;   // a decode still running must not attach its picture to a stopped scene
     }
 
@@ -257,26 +251,30 @@ final class ClockScene {
         content.setX(x);
         content.setY(y);
         if (parent.getWidth() > 0 && parent.getHeight() > 0) {
-            glow.setGradientCenter((x + content.getWidth() / 2f) / parent.getWidth(),
-                    (y + content.getHeight() / 2f) / parent.getHeight());
+            paintGlow((x + content.getWidth() / 2f) / parent.getWidth(), (y + content.getHeight() / 2f) / parent.getHeight());
         }
     }
 
-    private void shiftGlow() {
+    /** The glow around a point (shares of the screen), without visible steps; painted off the main thread. */
+    private void paintGlow(float cx, float cy) {
         if (wallpaperShown) return;
-        int from = glowColor;
-        colorIndex = (colorIndex + 1) % PALETTE.length;
-        int to = PALETTE[colorIndex];
-        ArgbEvaluator mix = new ArgbEvaluator();
-        for (int i = 1; i <= GLOW_STEPS; i++) {
-            float f = (float) i / GLOW_STEPS;
-            handler.postDelayed(() -> setGlow((int) mix.evaluate(f, from, to)), i * GLOW_STEP_MS);
-        }
+        int generation = ++glowGeneration, color = PALETTE[colorIndex], w = 960, h = 540;
+        new Thread(() -> {
+            int[] pixels = SmoothGradient.glow(w, h, cx * w, cy * h, w * 0.55f, 0.25f, color, 0xFF000000);
+            Bitmap picture = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888);
+            handler.post(() -> {
+                if (generation != glowGeneration || wallpaperShown) return;
+                BitmapDrawable next = new BitmapDrawable(ambient.getResources(), picture);
+                next.setGravity(Gravity.FILL);
+                next.setFilterBitmap(false);   // smoothing would bring the steps back
+                Drawable last = shownGlow == null ? new ColorDrawable(0xFF000000) : shownGlow;
+                shownGlow = next;
+                TransitionDrawable fade = new TransitionDrawable(new Drawable[]{last, next});
+                ambient.setBackground(fade);
+                fade.startTransition(GLOW_FADE_MS);
+            });
+        }, "clock-glow").start();
     }
 
-    private void setGlow(int color) {
-        glowColor = color;
-        int c = color & 0x00FFFFFF;
-        glow.setColors(new int[]{0x40000000 | c, 0x14000000 | c, 0x00000000 | c});
-    }
+    private BitmapDrawable shownGlow;
 }
