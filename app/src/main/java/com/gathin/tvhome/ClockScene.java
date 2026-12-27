@@ -15,12 +15,16 @@ import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.widget.ImageView;
+import android.widget.TextClock;
 
 import java.io.File;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -32,6 +36,8 @@ import java.util.Set;
  */
 final class ClockScene {
 
+    private static final DateTimeFormatter DATE =
+            DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("kk-KZ"));
     private static final long MOVE_MS = 60_000L;
     /** The glow's colour change: 16 steps over 8 s. Animated per frame it redrew the full-screen gradient ~480 times. */
     private static final int GLOW_STEPS = 16;
@@ -62,9 +68,19 @@ final class ClockScene {
     private Map<String, Set<String>> moods;
     private String latitude, longitude;
 
+    private final TextClock date;
+
+    /** In Kazakh, as on Home; the TV's own language would write it in Russian. Quoted, it is a format of plain text. */
+    private void showDate() {
+        String text = '\'' + DATE.format(LocalDate.now()) + '\'';
+        date.setFormat12Hour(text);
+        date.setFormat24Hour(text);
+    }
+
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
+            showDate();
             moveClock();
             shiftGlow();
             advanceWallpaper();
@@ -75,6 +91,7 @@ final class ClockScene {
     /** root is the inflated dream_clock layout. */
     ClockScene(View root) {
         content = root.findViewById(R.id.dreamContent);
+        date = root.findViewById(R.id.dreamDate);
         ambient = root.findViewById(R.id.dreamAmbient);
         glow = new GradientDrawable();
         glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
@@ -86,6 +103,7 @@ final class ClockScene {
     }
 
     void start() {
+        showDate();
         content.setAlpha(0f);
         content.post(() -> {
             placeClock();

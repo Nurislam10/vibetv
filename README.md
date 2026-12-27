@@ -22,7 +22,8 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
   path, and the page is kept only after **Сақтау** ("save") is pressed on the TV.
 - The list starts empty and stays on the TV: this repository is public, so it holds no one's links.
 - The remote's own app buttons (YouTube and so on) are handled by the TV and still work in work mode.
-- 5.14, which opened a dashboard in Home's place, was tried on the TV on 2026-12-27; the 5.15 screens are not tested there yet.
+- 5.14, which opened a dashboard in Home's place, was replaced the same day. The 5.15.0 screens, the timer's end among them, were checked on the TV on 2026-12-27.
+- 5.15.1: tidier dashboard cards and icons, the clock's date in Kazakh, and the sharing menu no longer covers the title.
 
 ## Version 5.13
 

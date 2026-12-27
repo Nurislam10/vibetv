@@ -385,26 +385,34 @@ public final class DashboardActivity extends Activity {
             });
             if (i == list.selected()) focus = card;
         }
-        View add = card(getString(R.string.dashboard_add), R.drawable.ic_input, () -> openForm(null));
+        View add = card(getString(R.string.dashboard_add), R.drawable.ic_add, () -> openForm(null));
         picker.setVisibility(View.VISIBLE);
         (focus == null ? add : focus).requestFocus();
     }
 
     /** A tile like Home's: it grows and turns white under the focus. */
     private View card(String name, int icon, Runnable action) {
-        TextView card = new TextView(this);
-        int width = (getResources().getDisplayMetrics().widthPixels - dp(120) - PICKER_COLUMNS * dp(16)) / PICKER_COLUMNS;
-        card.setText(name);
-        card.setTextSize(19);
-        card.setMaxLines(2);
-        card.setEllipsize(TextUtils.TruncateAt.END);
-        card.setGravity(Gravity.BOTTOM | Gravity.START);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18), dp(16), dp(18), dp(16));
         ColorStateList ink = new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
                 new int[]{0xFF111111, Color.WHITE});
-        card.setTextColor(ink);
-        card.setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0);
-        card.setCompoundDrawableTintList(ink);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(icon);
+        mark.setImageTintList(ink);
+        mark.setDuplicateParentStateEnabled(true);
+        card.addView(mark, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView label = new TextView(this);
+        label.setText(name);
+        label.setTextSize(19);
+        label.setMaxLines(2);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setGravity(Gravity.BOTTOM | Gravity.START);
+        label.setTextColor(ink);
+        label.setDuplicateParentStateEnabled(true);
+        card.addView(label, new LinearLayout.LayoutParams(-1, 0, 1));
+        card.setContentDescription(name);
+        int width = (getResources().getDisplayMetrics().widthPixels - dp(120) - PICKER_COLUMNS * dp(16)) / PICKER_COLUMNS;
         StateListDrawable background = new StateListDrawable();
         background.addState(new int[]{android.R.attr.state_focused}, plate(0xFFFFFFFF, 0xFFE4E9F5));
         background.addState(new int[0], plate(0xFF2A3E80, 0xFF1B2750));
@@ -445,7 +453,7 @@ public final class DashboardActivity extends Activity {
         Dashboards.Item item = list.items().get(index);
         LinearLayout rows = newPanel();
         View change = row(rows, R.drawable.ic_settings, getString(R.string.dashboard_change), () -> openForm(item));
-        View delete = row(rows, R.drawable.ic_input, getString(R.string.dashboard_delete), () -> {});
+        View delete = row(rows, R.drawable.ic_delete, getString(R.string.dashboard_delete), () -> {});
         delete.setOnClickListener(v -> {
             TextView title = v.findViewById(R.id.title);
             String confirm = getString(R.string.dashboard_delete_confirm);
@@ -468,7 +476,7 @@ public final class DashboardActivity extends Activity {
             if (!saved) Toast.makeText(this, R.string.dashboard_full, Toast.LENGTH_LONG).show();
             endPreview(!saved);
         });
-        row(rows, R.drawable.ic_input, getString(R.string.dashboard_discard), () -> endPreview(true));
+        row(rows, R.drawable.ic_close, getString(R.string.dashboard_discard), () -> endPreview(true));
         openPanel(rows, yes, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
     }
 

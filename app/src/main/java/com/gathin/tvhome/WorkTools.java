@@ -53,10 +53,10 @@ enum WorkTools {
     static Intent intent(Context context, ComponentName screen) {
         Intent open = new Intent().setComponent(screen);
         if (screen.getClassName().equals(AirPlayPopupActivity.class.getName())) {
-            // Its menu hangs under a button of Home; from a tile it opens in the middle of the screen.
+            // Its menu hangs under a button of Home; from a tile it opens at the right, clear of the title.
             float density = context.getResources().getDisplayMetrics().density;
             int width = context.getResources().getDisplayMetrics().widthPixels;
-            open.putExtra("anchor_x", Math.round((width - 300 * density) / 2)).putExtra("anchor_bottom", Math.round(170 * density));
+            open.putExtra("anchor_x", Math.round(width - 360 * density)).putExtra("anchor_bottom", Math.round(170 * density));
         }
         return open;
     }
