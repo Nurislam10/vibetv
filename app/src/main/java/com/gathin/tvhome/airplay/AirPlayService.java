@@ -159,6 +159,15 @@ public final class AirPlayService extends Service implements AirPlayController.L
     @Override public IBinder onBind(Intent intent) { return binder; }
     public MirrorDecoder decoder() { return decoder; }
     public boolean enabled() { return enabled; }
+    public Quality quality() { return controller.quality(); }
+    /** Ends a running session, because a sender reads the size only while connecting. */
+    public void quality(Quality value) {
+        boolean shared = mirroring;
+        controller.quality(value);
+        android.widget.Toast.makeText(this, "AirPlay сапасы: " + value
+                + (shared ? ". Құрылғыдан «" + AirPlayController.receiverName(false) + "»-ні қайта таңдаңыз." : ""),
+                android.widget.Toast.LENGTH_LONG).show();
+    }
     public void attach(AirPlayController.Listener listener) {
         screen = listener;
         listener.state(message, ready);

@@ -19,8 +19,9 @@ import java.nio.ByteBuffer;
 public final class MirrorDecoder {
     private MediaCodec codec;
     private Surface surface;
-    private int width = 1920;
-    private int height = 1080;
+    // Volatile: the readout must not wait for the lock, which a stalled codec can hold.
+    private volatile int width = 1920;
+    private volatile int height = 1080;
     private boolean firstPicture;
     private boolean closed;
     private byte[] pendingConfig;
@@ -29,7 +30,7 @@ public final class MirrorDecoder {
     private final java.util.ArrayDeque<Packet> backlog = new java.util.ArrayDeque<>();
     private int backlogBytes;
     private boolean replaying;
-    private boolean codecH265;
+    private volatile boolean codecH265;
     /** The viewer's surface is gone but the codec lives on, drawing nothing. */
     private boolean parked;
     private SurfaceTexture placeholderTexture;
@@ -47,6 +48,7 @@ public final class MirrorDecoder {
             android.os.Process.THREAD_PRIORITY_DISPLAY);
     private final MediaCodec.BufferInfo outputInfo = new MediaCodec.BufferInfo();
     private final Handler drainHandler;
+    private final StreamSpeed speed = new StreamSpeed();
     private Runnable frameListener = () -> {};
     private Runnable lostListener = () -> {};
     /** When undecodable pictures started arriving with no codec (no IDR to restart from); 0 = not waiting. */
@@ -69,6 +71,9 @@ public final class MirrorDecoder {
         thread.start();
         drainHandler = new Handler(thread.getLooper());
     }
+    public StreamSpeed speed() { return speed; }
+    /** For the readout, e.g. "23,4 Мбит/с · 58 кадр/с · 3840×2160 HEVC". */
+    public String speedLine() { return speed.line(width, height, codecH265); }
     public synchronized void onFrame(Runnable listener) { frameListener = listener; }
     /** The stream cannot resume by itself: senders do not repeat key frames. Called on a native thread. */
     public synchronized void onLost(Runnable listener) { lostListener = listener; }
@@ -263,6 +268,7 @@ public final class MirrorDecoder {
             int picture = held;
             held = -1;
             codec.releaseOutputBuffer(picture, true);
+            speed.drawn();
             if (!firstPicture) { firstPicture = true; frameListener.run(); }
         }
     }
@@ -288,6 +294,7 @@ public final class MirrorDecoder {
 
     public synchronized void reset() {
         resetCodec();
+        speed.reset();
         away = false;
         pendingConfig = null;
         clearBacklog();

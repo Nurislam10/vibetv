@@ -11,8 +11,8 @@ android {
         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.gathin.tvhome')
         minSdk 26
         targetSdk 34
-        versionCode 57
-        versionName '5.15.2-314tv'
+        versionCode 58
+        versionName '5.16.0-314tv'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
     }
 

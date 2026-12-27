@@ -48,6 +48,9 @@ public final class AirPlayController {
     private AudioFocusRequest focus;
     private final java.util.concurrent.atomic.AtomicBoolean videoSession = new java.util.concurrent.atomic.AtomicBoolean();
     private volatile boolean requirePin = false;
+    private volatile Quality quality;
+    /** What the running receiver announced; only the worker thread touches it. */
+    private Quality announced;
 
     public static String receiverName(boolean requirePin) {
         return requirePin ? "314 TV PIN" : "314 TV";
@@ -57,6 +60,7 @@ public final class AirPlayController {
         this.context = context.getApplicationContext();
         this.video = video;
         this.listener = listener;
+        quality = Quality.load(this.context);
         audio = (AudioManager) this.context.getSystemService(Context.AUDIO_SERVICE);
         video.onFrame(() -> picture(true));
         video.onLost(this::frozen);
@@ -66,6 +70,17 @@ public final class AirPlayController {
         start(false);
     }
 
+    public Quality quality() { return quality; }
+    /**
+     * Remembers the picture to ask for. Senders read it only while connecting, so a running receiver is replaced,
+     * which ends a session: the sender has to connect again.
+     */
+    public void quality(Quality value) {
+        value.save(context);
+        quality = value;
+        if (desired) start(requirePin);
+    }
+
     /** Changing authentication always replaces the complete listener and discovery records. */
     public void start(boolean pinRequired) {
         if (closed) return;
@@ -73,7 +88,7 @@ public final class AirPlayController {
         worker.execute(() -> {
             if (!desired) return;
             if (handle != 0) {
-                if (requirePin == pinRequired) return;
+                if (requirePin == pinRequired && quality.equals(announced)) return;
                 stopNative();
             }
             requirePin = pinRequired;
@@ -103,8 +118,11 @@ public final class AirPlayController {
                 NativeBridge.nativeSetHlsEnabled(handle, false);
                 NativeBridge.nativeSetFeature(handle, 7, true);
                 NativeBridge.nativeSetFeature(handle, 9, true);
-                NativeBridge.nativeSetDisplaySize(handle, 3840, 2160, 60);
-                NativeBridge.nativeSetPlist(handle, "maxFPS", 60);
+                announced = quality;
+                Log.i("NeoAirPlay", "Asking senders for " + announced.width() + "x" + announced.height()
+                        + " at " + announced.fps());
+                NativeBridge.nativeSetDisplaySize(handle, announced.width(), announced.height(), announced.fps());
+                NativeBridge.nativeSetPlist(handle, "maxFPS", announced.fps());
                 NativeBridge.nativeSetPlist(handle, "overscanned", 0);
                 NativeBridge.nativeSetLang(handle, "kk:ru:en");
                 // A discovered port need not be 7000; avoid competing with a preinstalled cast receiver.
@@ -263,6 +281,7 @@ public final class AirPlayController {
             if (videoSession.compareAndSet(false, true)) {
                 main.post(listener::incomingVideo);
             }
+            video.speed().received(data.length);
             video.feed(data, time, h265);
         }
     }
