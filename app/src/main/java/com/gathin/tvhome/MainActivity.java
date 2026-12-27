@@ -91,6 +91,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import android.util.LruCache;
 
 /**
  * tvOS style home: black, a pinned dock row, an app grid, and one glass highlight that springs between tiles.
@@ -520,6 +523,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         heroArt = findViewById(R.id.heroArt);
         cinematic = cfg.cinematicHome;
         glowStyle = cfg.glowStyle;
+        glowBase = cfg.backgroundColor;
+        smoothGlow = ambientGlow && !cinematic && Config.GLOW_RADIAL.equals(glowStyle)
+                && cfg.skyIntensity == 0 && cfg.wallpapers.isEmpty();
         heroDotsShown = cfg.cinematicDots;
         cinematicWhiteFocus = cfg.cinematicWhiteFocus;
         heroArtAlpha = cfg.cinematicArt / 100f;
@@ -832,6 +838,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnBrightness.setVisibility(!cfg.topMenu && Backlight.supported(this) ? View.VISIBLE : View.GONE);
         addTopBarApps(cfg.topBarApps, cfg.launchActions);
         addBuiltInAirPlayButton();
+        addWorkModeButton();
         btnInputs.setVisibility(View.GONE);
         iconOnlyButtons = cfg.iconOnlyButtons;
         topMenu = cfg.topMenu;
@@ -1075,7 +1082,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             default:
                 break;
         }
-        if (openLiveTvAfterBoot()) return;
+        if (WorkMode.on(this)) {
+            // The Open on start app is for this boot's first Home, not for a switch to rest mode hours later.
+            if (getSharedPreferences(OpenOnStart.BOOT_PREFS, MODE_PRIVATE).getInt(OpenOnStart.BOOT_KEY, -1)
+                    != OpenOnStart.boot(this)) OpenOnStart.skipThisBoot(this);
+        } else if (openLiveTvAfterBoot()) return;
         updateGreeting();
         updatePanel();
         // The network and Inputs pills keep their state while Home is in the background, and callbacks update them
@@ -1102,6 +1113,37 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 handler.postDelayed(this::playPetalShower, 450);
             }
         }
+    }
+
+    /** Same Home, other tiles: Work mode shows the launcher's own tools (WorkTools) instead of the apps. */
+    private void switchMode() {
+        if (reordering) endReorder();   // keeps the order of the apps before the tools take their place
+        WorkMode.set(this, !WorkMode.on(this));
+        workModeButton.setText(WorkMode.on(this) ? R.string.mode_rest : R.string.mode_work);
+        libraryFocusPending = false;
+        lastFocused = 0;
+        lastFocusedKey = null;
+        grid.scrollToPosition(0);
+        reloadApps(true);
+    }
+
+    private TextView workModeButton;
+
+    private void addWorkModeButton() {
+        ViewGroup bar = findViewById(R.id.topButtons);
+        TextView button = new TextView(this, null, 0, R.style.TopButton);
+        button.setId(View.generateViewId());
+        workModeButton = button;
+        button.setText(WorkMode.on(this) ? R.string.mode_rest : R.string.mode_work);
+        button.setOnClickListener(v -> switchMode());
+        int pad = Math.round(18 * density);
+        button.setPadding(pad, 0, pad, 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(42 * density));
+        lp.setMarginStart(Math.round(10 * density));
+        button.setLayoutParams(lp);
+        bar.addView(button, bar.indexOfChild(screenReturnButton));
+        topAppButtons.add(button);
     }
 
     /** Launcher settings' change count (Config.SETTINGS_REVISION_KEY); onResume rebuilds Home when it moved. */
@@ -1212,6 +1254,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Read these before reload(): rebinding can move focus to the first tile and overwrite them.
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
+        if (WorkMode.on(this)) {
+            heroArtCache.clear();
+            heroArtKey = null;
+            cards = Collections.emptyList();
+            adapter.showTools(WorkTools.entries(this));
+            lastFocusedKey = returnKey;
+            lastFocused = returnSlot;
+            packageSequence = currentPackageSequence(packageSequence);
+            return;
+        }
         final List<Cards.Card> none = Collections.emptyList();
         // An updated app may bring new artwork; the backdrop is cheap to make again.
         heroArtCache.clear();
@@ -1314,6 +1366,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         grid.getRecycledViewPool().clear();
         heroArtCache.clear();
         heroArtKey = null;
+        glows.evictAll();   // the one on screen stays
         wallpaperPlayer.releaseForMemoryPressure();
         tileRefresh.invalidate();
     }
@@ -1337,6 +1390,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
         if (airPlayStatusRegistered) unregisterReceiver(airPlayStatus);
+        if (glowPainter != null) glowPainter.shutdown();
         if (gameDay != null) gameDay.shutdown();
         unregisterReceiver(packageReceiver);
         wallpaperPlayer.close();
@@ -1463,7 +1517,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** The start shared by reorder and edit-dock mode. False when there is nothing to move. */
     private boolean beginReorder() {
-        if (adapter.movableCount() < 2) return false;
+        if (adapter.movableCount() < 2 || WorkMode.on(this)) return false;   // the tools keep their order
         // Before the reload below: once it has dropped the empty slots, the dock row also shows grid apps.
         dockInSession = new HashSet<>();
         dockedAtStart = adapter.dockFilled();
@@ -1894,9 +1948,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 hero.setTranslationX(12 * density);
                 hero.animate().alpha(1f).translationX(0f).setDuration(200).start();
             }).start();
-            if (ambientGlow && advancedEffects) {
+            if (ambientGlow && advancedEffects && !smoothGlow) {
                 transitionAmbient(color);
             } else if (ambientGlow && color != ambientColor) {
+                prepareGlow(color);
                 ambient.animate().alpha(0.35f).setDuration(200).withEndAction(() -> {
                     setAmbient(color);
                     ambient.animate().alpha(1f).setDuration(500).start();
@@ -2054,6 +2109,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void setAmbient(int color) {
         if (color == ambientColor && ambient.getBackground() != null) return;
         ambientColor = color;
+        if (smoothGlow) {
+            Bitmap ready = glows.get(color);
+            if (ready != null) showGlow(ready);
+            else prepareGlow(color);   // shown as soon as it is painted
+            return;
+        }
         BitmapDrawable glow = (BitmapDrawable) ambient.getBackground();
         if (glow == null) {
             int w = 480;
@@ -2098,6 +2159,40 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // The default tint mode, SRC_IN, keeps the mask's alpha and takes the colour from the tint.
         glow.setTint(0xFF000000 | color);
     }
+
+    /** The default glow over a plain background: painted in its final colours without steps (SmoothGradient). */
+    private boolean smoothGlow;
+    /** One picture (2 MB) per tile colour, for the tiles gone over last. */
+    private final LruCache<Integer, Bitmap> glows = new LruCache<>(6);
+    private final Set<Integer> glowsPending = new HashSet<>();
+    private ExecutorService glowPainter;
+
+    /** Paints this colour's glow off the main thread, about 20 ms or more of work; setAmbient shows it. */
+    private void prepareGlow(int color) {
+        if (!smoothGlow || glows.get(color) != null || !glowsPending.add(color)) return;
+        if (glowPainter == null) glowPainter = Executors.newSingleThreadExecutor();
+        int base = glowBase, w = 960, h = 540;
+        glowPainter.execute(() -> {
+            int[] pixels = SmoothGradient.glow(w, h, w * 0.32f, h * 0.42f, w * 0.62f, 0.36f, color, base);
+            Bitmap picture = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888);
+            picture.setHasAlpha(false);
+            runOnUiThread(() -> {
+                glowsPending.remove(color);
+                if (isDestroyed()) return;
+                glows.put(color, picture);
+                if (color == ambientColor) showGlow(picture);
+            });
+        });
+    }
+
+    private void showGlow(Bitmap picture) {
+        BitmapDrawable glow = new BitmapDrawable(getResources(), picture);
+        glow.setGravity(Gravity.FILL);
+        glow.setFilterBitmap(false);   // smoothing would average the fine noise away and bring the steps back
+        ambient.setBackground(glow);
+    }
+
+    private int glowBase;
 
     private void transitionAmbient(int color) {
         // A rapid focus change continues from the colour actually displayed on screen.
@@ -2144,6 +2239,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             ambient.animate().alpha(1f).setDuration(300).start();
             return;
         }
+        prepareGlow(color);
         // The same dip-and-swap as the dock's top shelf.
         ambient.animate().alpha(0.35f).setDuration(ambient.getAlpha() > 0.35f ? 200 : 0).withEndAction(() -> {
             setAmbient(color);
@@ -3846,8 +3942,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             });
         }
         if (moduleCards) addSettingsMenuRow(rows, popup, R.string.module_cards, this::showModuleCards);
-        if (dockRow) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
-        addSettingsMenuRow(rows, popup, R.string.reorder, this::toggleReorder);
+        boolean apps = !WorkMode.on(this);
+        if (dockRow && apps) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
+        if (apps) addSettingsMenuRow(rows, popup, R.string.reorder, this::toggleReorder);
         // A launcher may not restart the TV itself; the Home key helper can open the system power menu instead.
         if (HomeKeyService.canOpenPowerMenu()) addSettingsMenuRow(rows, popup, R.string.power_menu, HomeKeyService::openPowerMenu);
         panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);

@@ -66,7 +66,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     static final class Entry {
-        static final int APP = 0, HOME_SETTINGS = 1, CARD = 2, EMPTY = 3;
+        static final int APP = 0, HOME_SETTINGS = 1, CARD = 2, EMPTY = 3, TOOL = 4;
 
         final int kind;
         final String label;
@@ -345,6 +345,19 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         notifyDataSetChanged();
     }
 
+    /** Work mode: the launcher's own tools (WorkTools) take the place of the apps, from the dock on. */
+    void showTools(List<Entry> tools) {
+        docked = Math.min(dockSize, tools.size());
+        emptySlots = dockRow ? dockSize - docked : 0;
+        items.clear();
+        items.addAll(tools);
+        for (int i = 0; i < emptySlots; i++) {
+            items.add(docked + i, new Entry(Entry.EMPTY, "", new ComponentName(ctx, "empty-dock-slot-" + i),
+                    null, null, null, 0));
+        }
+        notifyDataSetChanged();
+    }
+
     /** icon_tiles: the app's icon centred on a dark banner-shaped tile, for apps whose own banner crops badly. */
     private Drawable iconBanner(Drawable icon) {
         // Rasterise at the displayed tile's focused pixel size, including high-density/4K UI modes.
@@ -513,6 +526,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         }
         h.card.setOnClickListener(v -> launch(e));
         h.card.setOnLongClickListener(v -> {
+            if (e.kind == Entry.TOOL) return true;   // nothing to move or remove
             if (tileMenu || AppRemoval.canRemove(ctx, e.pkg)) {
                 int pos = h.getBindingAdapterPosition();
                 if (pos != RecyclerView.NO_POSITION) listener.onTileLongPress(pos, v);
@@ -533,6 +547,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         if (e.kind == Entry.HOME_SETTINGS) {
             ctx.startActivity(new Intent(ctx, HomeSettingsActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
+        if (e.kind == Entry.TOOL) {
+            ctx.startActivity(WorkTools.intent(ctx, e.component));
             return;
         }
         Intent i = new Intent(Intent.ACTION_MAIN)

@@ -5,6 +5,30 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.15
+
+- Two modes, switched by anybody with the button in Home's top row. **Демалыс** (rest) is Home as it was. **Жұмыс**
+  (work) is the same Home with the launcher's own tools as its tiles, instead of the apps (`WorkTools`).
+  The mode is kept when the TV restarts.
+- **Дашборд**: a list of web pages; the chosen one takes the whole screen. There Left and Right go to the next one,
+  Up and Down scroll, and OK or Back return to the list. Holding OK on one in the list changes or removes it. The page
+  loads again every 30 minutes, or every 30 s after an error.
+- **Таймер**: 1 to 60 minutes, with pause and more time. It runs on after leaving it and opens by itself, with a sound,
+  when the time is up. It does not wake a TV that is off, and a restart of the TV ends it.
+- **Экран көрсету** opens the AirPlay / Android / Windows menu, and **Сағат** the full-screen clock. When a shared
+  screen ends, the TV returns to the tool that was open before.
+- A dashboard is any `https` page that opens without signing in. It is added by scanning a QR code with a phone on the
+  same Wi-Fi and pasting the link there. That form (`PairingServer`) runs only while the code is on the screen, at a random
+  path, and the page is kept only after **Сақтау** ("save") is pressed on the TV.
+- The list starts empty and stays on the TV: this repository is public, so it holds no one's links.
+- The remote's own app buttons (YouTube and so on) are handled by the TV and still work in work mode.
+- 5.14, which opened a dashboard in Home's place, was replaced the same day. The 5.15.0 screens, the timer's end among them, were checked on the TV on 2026-12-27.
+- 5.15.1: tidier dashboard cards and icons, the clock's date in Kazakh, and the sharing menu no longer covers the title,
+  and the timer has a plain background.
+- 5.15.2: the large gradients (Home's glow, the work tiles, the dashboard list, the clock) no longer show stripes. They
+  are painted in their final colours and rounded with a fine noise (`SmoothGradient`). Themes with a wallpaper, the
+  sky, the cinematic shelf or the horizon glow keep the old painting. Not checked on the TV yet.
+
 ## Version 5.13
 
 - The TV's Bluetooth speaker comes back by itself after it lost power. Android connects a paired speaker only when
