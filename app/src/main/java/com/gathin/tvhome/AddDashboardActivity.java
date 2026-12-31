@@ -30,6 +30,8 @@ public final class AddDashboardActivity extends Activity {
     /** In: the dashboard to change. Out: what the phone sent. */
     static final String EXTRA_NAME = "name";
     static final String EXTRA_URL = "url";
+    /** In: the phone's form is for the browser, so it takes a search as well as a link. */
+    static final String EXTRA_BROWSER = "browser";
     private static final long OPEN_MS = 10 * 60_000L;
 
     private PairingServer server;
@@ -49,7 +51,10 @@ public final class AddDashboardActivity extends Activity {
         String editedUrl = getIntent().getStringExtra(EXTRA_URL);
         Dashboards.Item edited = editedUrl == null ? null
                 : new Dashboards.Item(getIntent().getStringExtra(EXTRA_NAME), editedUrl);
-        ((TextView) findViewById(R.id.title)).setText(edited == null ? getString(R.string.dashboard_add) : edited.name);
+        boolean browser = getIntent().getBooleanExtra(EXTRA_BROWSER, false);
+        ((TextView) findViewById(R.id.title)).setText(browser ? getString(R.string.browser_phone_title)
+                : edited == null ? getString(R.string.dashboard_add) : edited.name);
+        if (browser) ((TextView) findViewById(R.id.steps)).setText(R.string.browser_phone_steps);
         InetAddress own = ownAddress();
         if (own == null) {
             address.setText(R.string.dashboard_no_network);
@@ -60,7 +65,7 @@ public final class AddDashboardActivity extends Activity {
             PairingServer opened = null;
             Bitmap picture = null;
             try {
-                opened = new PairingServer(own, edited, item -> runOnUiThread(() -> received(item)));
+                opened = new PairingServer(own, edited, browser, item -> runOnUiThread(() -> received(item)));
                 picture = qr(opened.url());
             } catch (IOException | WriterException failed) {
                 Log.w("TvHome.Dashboards", "cannot open the phone form", failed);

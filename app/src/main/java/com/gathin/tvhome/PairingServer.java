@@ -30,6 +30,8 @@ final class PairingServer implements Closeable {
     private final String path;
     private final Dashboards.Item edited;
     private final Consumer<Dashboards.Item> onItem;
+    /** The form is for the browser: one field, which takes a search too. */
+    private final boolean browser;
     private boolean taken;
     private final ExecutorService workers = new ThreadPoolExecutor(0, 8, 10, TimeUnit.SECONDS, new SynchronousQueue<>(),
             new ThreadPoolExecutor.DiscardPolicy() {
@@ -40,7 +42,9 @@ final class PairingServer implements Closeable {
 
     /** @param edited the dashboard being changed, whose name and link fill the form, or null for a new one
      *  @param onItem called once, on a worker thread, after the phone has its answer */
-    PairingServer(InetAddress address, Dashboards.Item edited, Consumer<Dashboards.Item> onItem) throws IOException {
+    PairingServer(InetAddress address, Dashboards.Item edited, boolean browser, Consumer<Dashboards.Item> onItem)
+            throws IOException {
+        this.browser = browser;
         this.edited = edited;
         this.onItem = onItem;
         byte[] random = new byte[12];
@@ -133,9 +137,10 @@ final class PairingServer implements Closeable {
         }
         String fields = new String(body, StandardCharsets.US_ASCII);
         String typed = field(fields, "url");
-        String url = Dashboards.link(typed);
+        String url = browser ? WebAddress.resolve(typed) : Dashboards.link(typed);
         if (url == null) {
-            send(out, "200 OK", form(field(fields, "name"), typed, "Сілтеме дұрыс емес: ол https:// деп басталуы керек."));
+            send(out, "200 OK", form(field(fields, "name"), typed,
+                    browser ? "Сілтеме не іздейтін сөз жазыңыз." : "Сілтеме дұрыс емес: ол https:// деп басталуы керек."));
             return null;
         }
         synchronized (this) {
@@ -146,7 +151,8 @@ final class PairingServer implements Closeable {
             taken = true;
         }
         try {
-            send(out, "200 OK", page("<h1>Теледидарға жіберілді</h1><p>Енді теледидарға қараңыз: бет дұрыс ашылса, "
+            send(out, "200 OK", page(browser ? "<h1>Теледидарға жіберілді</h1><p>Бет теледидарда ашылып жатыр.</p>"
+                    : "<h1>Теледидарға жіберілді</h1><p>Енді теледидарға қараңыз: бет дұрыс ашылса, "
                     + "пультпен «Сақтау» дегенді басыңыз.</p>"));
         } catch (IOException gone) {
             // The TV has the link all the same.
@@ -176,7 +182,11 @@ final class PairingServer implements Closeable {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
     }
 
-    private static String form(String name, String url, String error) {
+    private String form(String name, String url, String error) {
+        if (browser) return page("<h1>Теледидардағы браузер</h1>"
+                + (error == null ? "" : "<p class=e role=alert>" + escape(error) + "</p>")
+                + "<form method=post><label>Сілтеме не іздейтін сөз<textarea name=url rows=3 required autofocus>"
+                + escape(url) + "</textarea></label><button>Теледидарда ашу</button></form>");
         return page("<h1>Теледидарға дашборд</h1>"
                 + (error == null ? "" : "<p class=e role=alert>" + escape(error) + "</p>")
                 + "<form method=post><label>Сілтеме<textarea name=url rows=4 required autocapitalize=off autocorrect=off "

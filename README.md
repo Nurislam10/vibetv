@@ -5,6 +5,22 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.18
+
+- **Браузер**: a tile on Home in rest mode, made for the remote (`BrowserActivity`, `PointerView`, `browser.js`).
+- A press of an arrow takes the pointer to the next link or button that way and frames it; with none there, the page
+  scrolls. A held arrow moves the pointer freely. It also works inside frames from other sites, where film players live.
+- Holding OK, or Up at the top of a page, opens the bar: address, reload, full screen, bookmark, text size (100 to 175 %).
+- Films: when a pressed film starts, it takes the whole screen. There OK pauses and plays, Left and Right wind by 10 s
+  (faster while held), Up shows the time, Down gives the pointer back for the site's own buttons, and Back leaves full
+  screen. The start page offers to go on with the last film longer than 10 minutes from where it stopped.
+- Advert windows are closed. Adverts inside a page or a film are not removed.
+- The address field also searches (Google), and a phone can send a link or words through a QR code (`PairingServer`).
+- Only `https` pages open; an `http` address is tried as `https`. Pages never get the camera or the microphone.
+  Protected films may ask for the TV's media key.
+- The page is closed, and its memory freed, on the start page and with the Home key. Cookies are shared with **Дашборд**:
+  signing in to a site in the browser signs the dashboards in to it as well.
+
 ## Version 5.17
 
 - **Тегіс көрсету** ("show smoothly") in the AirPlay settings, on at first: pictures are shown 0.15 s later, at the pace the
