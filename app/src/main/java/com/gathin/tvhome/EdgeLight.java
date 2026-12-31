@@ -13,18 +13,19 @@ import android.view.View;
 import android.view.WindowManager;
 
 /**
- * A lit frame around the whole screen, over every app, so that the TV itself lights a dark room (the Mac's Edge Light).
+ * A lit ring around the whole screen, over every app, so that the TV itself lights a dark room (the Mac's Edge Light).
  * It never takes focus or keys. It lives in the :airplay process, whose foreground service (AirPlayService) Android
  * keeps while other apps are in front; everything here is for that process and its main thread only.
  */
 public final class EdgeLight {
     private static final String TAG = "NeoEdgeLight";
     static final int MIN_STRENGTH = 20, MAX_STRENGTH = 100, STRENGTH_STEP = 10;
-    /** From candle-like to daylight, as the colour of full strength. */
-    static final int[] TINTS = {0xFFFFA757, 0xFFFFC98F, 0xFFFFE8D2, 0xFFFFFFFF, 0xFFDCE8FF};
+    /** From candle-like to daylight, at full strength: the tube's core, and its borders. */
+    static final int[] TINTS = {0xFFFFC183, 0xFFFFDFBA, 0xFFFFF5E8, 0xFFFFFFFF, 0xFFEEF5FF};
+    static final int[] BORDERS = {0xFFFFA24D, 0xFFFFC78A, 0xFFFFE4C6, 0xFFE6EEFF, 0xFFD0E1FF};
     static final String[] TINT_NAMES = {"Өте жылы", "Жылы", "Жұмсақ ақ", "Ақ", "Суық ақ"};
-    /** Part of the screen's height that each side of the frame takes. */
-    static final float[] WIDTHS = {0.05f, 0.075f, 0.12f};
+    /** Thickness of the tube, as a part of the screen's height. */
+    static final float[] WIDTHS = {0.045f, 0.07f, 0.11f};
     static final String[] WIDTH_NAMES = {"Жұқа", "Орта", "Қалың"};
     private static final int FADE_MS = 350;
 
@@ -34,6 +35,7 @@ public final class EdgeLight {
     private final SharedPreferences prefs;
     private final WindowManager windows;
     private Frame frame;
+    private Runnable listener = () -> {};
 
     private EdgeLight(Context context) {
         this.context = context;
@@ -46,6 +48,11 @@ public final class EdgeLight {
         return instance;
     }
 
+    /** Told after every change, so that Home can make room (AirPlayService passes it on). */
+    public void listen(Runnable changed) {
+        listener = changed;
+    }
+
     boolean on() {
         return prefs.getBoolean("on", false);
     }
@@ -55,7 +62,7 @@ public final class EdgeLight {
     }
 
     int tint() {
-        return clampIndex(prefs.getInt("tint", 1), TINTS.length);
+        return clampIndex(prefs.getInt("tint", 3), TINTS.length);
     }
 
     int width() {
@@ -83,8 +90,18 @@ public final class EdgeLight {
         return frame == null || !on() ? 0 : band(context.getResources().getDisplayMetrics().heightPixels, width());
     }
 
+    /** The same as a part of the screen's height. */
+    public float insetPart() {
+        return (float) inset() / context.getResources().getDisplayMetrics().heightPixels;
+    }
+
     /** Shows what is saved: after a change, and when the service starts again. */
     public void apply() {
+        update();
+        listener.run();
+    }
+
+    private void update() {
         if (!on()) {
             hide();
             return;
@@ -114,9 +131,9 @@ public final class EdgeLight {
                 return;
             }
         }
-        frame.show(color(TINTS[tint()], strength()), WIDTHS[width()]);
+        frame.show(color(TINTS[tint()], strength()), color(BORDERS[tint()], strength()), WIDTHS[width()]);
         frame.animate().cancel();
-        frame.animate().alpha(1f).setDuration(FADE_MS).withEndAction(null).start();
+        frame.animate().withLayer().alpha(1f).setDuration(FADE_MS).withEndAction(null).start();
     }
 
     private void hide() {
@@ -124,7 +141,7 @@ public final class EdgeLight {
         Frame leaving = frame;
         frame = null;
         leaving.animate().cancel();
-        leaving.animate().alpha(0f).setDuration(FADE_MS).withEndAction(() -> {
+        leaving.animate().withLayer().alpha(0f).setDuration(FADE_MS).withEndAction(() -> {
             // Not from inside the view's own frame callback.
             leaving.post(() -> windows.removeViewImmediate(leaving));
         }).start();
@@ -145,59 +162,51 @@ public final class EdgeLight {
         return out;
     }
 
+    /** What one side of the light takes, with the free space outside it. */
     static int band(int screenHeight, int width) {
-        return Math.round(screenHeight * WIDTHS[width]);
-    }
-
-    /**
-     * Alphas (0-255) of rings painted over each other from the inside out, so that the edge fades in smoothly and the
-     * last one is opaque.
-     */
-    static int[] rings(int count) {
-        int[] alphas = new int[count];
-        float before = 0f;
-        for (int i = 0; i < count; i++) {
-            float t = (i + 1f) / count, wanted = t * t * (3 - 2 * t);
-            alphas[i] = Math.round(255 * (wanted - before) / (1 - before));
-            // What really comes out after rounding, so the errors do not add up.
-            before += (1 - before) * alphas[i] / 255f;
-        }
-        alphas[count - 1] = 255;
-        return alphas;
+        return Math.round(screenHeight * (WIDTHS[width] + EdgeRing.GAP));
     }
 
     private static final class Frame extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
-        private int color;
+        private int core, border;
         private float part;
 
         Frame(Context context) {
             super(context);
         }
 
-        void show(int color, float part) {
-            this.color = color;
+        void show(int core, int border, float part) {
+            this.core = core;
+            this.border = border;
             this.part = part;
             invalidate();
         }
 
+        /** Tubes inside each other, each a little thinner and nearer to the core's colour. */
         @Override protected void onDraw(Canvas canvas) {
-            int w = getWidth(), h = getHeight(), band = Math.round(h * part), soft = Math.max(1, band / 4), solid = band - soft;
-            int[] alphas = rings(soft);
-            paint.setColor(color);
-            for (int i = 0; i < soft; i++) {
-                int edge = band - 1 - i;
-                float corner = h * 0.05f + (band - edge);
+            int h = getHeight();
+            float band = h * part, gap = h * EdgeRing.GAP, radius = EdgeRing.outerRadius(h, band);
+            for (int i = 0; i < EdgeRing.SHADES; i++) {
+                float depth = (float) i / EdgeRing.SHADES, in = band / 2 * depth;
                 path.rewind();
                 path.setFillType(Path.FillType.EVEN_ODD); // rewind drops it, and the hole would be filled
-                path.addRoundRect(edge, edge, w - edge, h - edge, corner, corner, Path.Direction.CW);
-                // Only the last ring reaches the screen's border; the others need no more than the soft part.
-                int outer = i == soft - 1 ? 0 : solid;
-                path.addRect(outer, outer, w - outer, h - outer, Path.Direction.CW);
-                paint.setAlpha(alphas[i]);
+                add(gap + in, radius - in);
+                add(gap + band - in, radius - band + in);
+                paint.setColor(EdgeRing.shade(border, core, depth));
                 canvas.drawPath(path, paint);
             }
+        }
+
+        private void add(float inset, float radius) {
+            float[] p = EdgeRing.outline(inset, inset, getWidth() - inset, getHeight() - inset, radius);
+            for (int i = 0; i < p.length; i += 20) {
+                if (i == 0) path.moveTo(p[0], p[1]);
+                else path.lineTo(p[i], p[i + 1]);
+                for (int c = i + 2; c < i + 20; c += 6) path.cubicTo(p[c], p[c + 1], p[c + 2], p[c + 3], p[c + 4], p[c + 5]);
+            }
+            path.close();
         }
     }
 }

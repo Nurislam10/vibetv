@@ -2607,10 +2607,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         @Override public void onReceive(Context context, Intent intent) {
             airPlayReady = intent.getBooleanExtra("ready", false);
             updateAirPlayIndicator();
+            fitInsideLight(intent.getFloatExtra("light", 0f));
             miracastScreen = intent.getBooleanExtra("miracast_screen", false);
             showScreenReturn(miracastScreen || intent.getBooleanExtra("airplay_screen", false));
         }
     };
+    private float lightScale = 1f;
+
+    /** EdgeLight lies over the borders of the screen; Home gets smaller, so that the clock and buttons stay clear of it. */
+    private void fitInsideLight(float part) {
+        float scale = 1f - part;
+        if (scale == lightScale) return;
+        lightScale = scale;
+        root.animate().scaleX(scale).scaleY(scale).setDuration(reducedMotion ? 0 : 350).start();
+    }
+
     /** Shown while a phone or computer shares its screen: Back or Home leaves the picture, and this goes back to it. */
     private TextView screenReturnButton;
     private boolean miracastScreen;

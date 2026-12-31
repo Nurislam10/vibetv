@@ -7,12 +7,13 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 
 ## Version 5.19
 
-- **Жарық жиек** ("edge light"), a button in Home's top row: a lit frame around the whole screen, over every app, so that
-  the TV lights a dark room by itself, like the Mac's Edge Light (`EdgeLight`, `EdgeLightActivity`).
+- **Жарық жиек** ("edge light"), a button in Home's top row: a lit ring around the whole screen, over every app, so that
+  the TV lights a dark room by itself, like the Mac's Edge Light (`EdgeLight`, `EdgeLightActivity`). Its shape follows Apple's (`EdgeRing`): an even
+  tube with gradually bending corners, a white core and faintly coloured borders.
 - Its menu sets the strength (20 to 100 %), the tint (five, from very warm to cold white) and the width (thin, medium,
   thick). It also has the TV's own backlight, which the frame cannot outshine.
 - It stays on, also after a restart of the TV, until it is switched off there. It takes no keys, and lies over the edge
-  of apps and films. A screen shared with AirPlay is made smaller instead, to fit inside it.
+  of apps and films. Home and a screen shared with AirPlay are made smaller instead, to fit inside it.
 - Not checked on the TV yet. Android's own settings hide every window over them, and so the light;
   another built-in app of a TV may do the same.
 
