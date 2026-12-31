@@ -559,7 +559,7 @@ public final class DashboardActivity extends Activity {
             if (popup == opened) popup = null;
         });
         popup = opened;
-        opened.showAtLocation(root, gravity, 0, gravity == Gravity.CENTER ? 0 : dp(24));
+        opened.showAtLocation(root, gravity, 0, gravity == Gravity.CENTER ? 0 : dp(24) + LightRoom.side());
         focus.requestFocus();
     }
 

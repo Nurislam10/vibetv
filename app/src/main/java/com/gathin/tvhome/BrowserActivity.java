@@ -1086,7 +1086,7 @@ public final class BrowserActivity extends Activity {
             closeBar();
             finish();
         });
-        barWindow.showAtLocation(root, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, dp(20));
+        barWindow.showAtLocation(root, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, dp(20) + LightRoom.side());
         showPointer();
         View focus = player != null ? film : barButtons.getChildAt(0);
         bar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {   // before it has a size it cannot take the focus
