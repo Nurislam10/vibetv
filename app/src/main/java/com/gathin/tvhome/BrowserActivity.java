@@ -65,7 +65,7 @@ import java.util.Collections;
  * A browser for the remote. A press of an arrow takes the pointer to the next link that way, or scrolls when there is
  * none; a held arrow moves it freely. Holding OK, or Up at the top of a page, opens the bar with the address. A film
  * goes to full screen when it starts, and there OK pauses it, Left and Right wind it, Down gives the pointer back for
- * the site's own buttons. assets/browser.js does the part inside the page.
+ * the site's own buttons. Where the page gives a film's own address, FilmPlayer shows it. assets/browser.js does the part inside the page.
  */
 public final class BrowserActivity extends Activity {
     private static final String TAG = "TvHome.Browser";
@@ -133,6 +133,11 @@ public final class BrowserActivity extends Activity {
     private long seekPressed;
     private long remembered;
     private double resumeAt = -1, resumeLength;
+    private double wentTo;
+    private long wentToAt;
+    /** The film outside its page; the page's own player waits, paused. */
+    private FilmPlayer direct;
+    private boolean buttonsNext;
 
     private final Runnable hideNote = () -> note.setVisibility(View.GONE);
     private final Runnable hideFilmBar = () -> filmBar.setVisibility(View.GONE);
@@ -339,7 +344,7 @@ public final class BrowserActivity extends Activity {
                 for (int n; (n = in.read(buffer)) != -1; ) script.write(buffer, 0, n);
                 WebViewCompat.addWebMessageListener(web, "vibetvPort", Collections.singleton("*"),
                         (view, sent, origin, main, frame) -> {
-                            if (view == web && sent.getData() != null) heard(sent.getData(), main, frame);
+                            if (view == web && sent.getData() != null) heard(sent.getData(), main, frame, origin);
                         });
                 WebViewCompat.addDocumentStartJavaScript(web, new String(script.toByteArray(), StandardCharsets.UTF_8),
                         Collections.singleton("*"));
@@ -478,6 +483,8 @@ public final class BrowserActivity extends Activity {
             screen.setVisibility(View.VISIBLE);
             showPointer();
             showFilmBar();
+            if (buttonsNext) handler.postDelayed(BrowserActivity.this::useSiteButtons, 300);
+            buttonsNext = false;
         }
 
         @Override public void onHideCustomView() {
@@ -506,6 +513,7 @@ public final class BrowserActivity extends Activity {
         screen.removeAllViews();
         screen.setVisibility(View.GONE);
         filmBar.setVisibility(View.GONE);
+        if (direct != null) closeDirect();
         callback.onCustomViewHidden();
         pointer.unmark();
         showPointer();
@@ -514,7 +522,7 @@ public final class BrowserActivity extends Activity {
     // ---- the page's script -------------------------------------------------------------------------------
 
     /** Any page can send these, so they only move the pointer and show the film's place. */
-    private void heard(String text, boolean main, JavaScriptReplyProxy frame) {
+    private void heard(String text, boolean main, JavaScriptReplyProxy frame, Uri origin) {
         JSONObject said;
         try {
             said = new JSONObject(text);
@@ -524,6 +532,7 @@ public final class BrowserActivity extends Activity {
         switch (said.optString("t")) {
             case "hello":
                 if (main) {
+                    if (direct != null) leaveFullScreen();
                     forgetPage();
                     page = frame;
                 }
@@ -538,7 +547,10 @@ public final class BrowserActivity extends Activity {
                 if (page != null) page.postMessage("frame");
                 break;
             case "v":
-                film(said, frame);
+                if (direct == null) film(said, frame);
+                break;
+            case "direct":
+                playDirect(said, frame, origin);
                 break;
             case "at": case "none":
                 answered(said);   // from the frame the pointer is in
@@ -548,7 +560,70 @@ public final class BrowserActivity extends Activity {
     }
 
     private void tell(String what) {
-        if (player != null) player.postMessage(what);
+        if (direct != null) direct.tell(what);
+        else if (player != null) player.postMessage(what);
+    }
+
+    private void playDirect(JSONObject said, JavaScriptReplyProxy frame, Uri origin) {
+        if (direct != null || web == null || failed || !resumed) return;
+        String url = said.optString("u");
+        double from = finite(said.optDouble("c", 0));
+        if (SystemClock.elapsedRealtime() - wentToAt < 10_000) from = Math.max(from, wentTo);   // the page has not got there yet
+        player = frame;
+        if (!url.startsWith("https://")) {
+            frame.postMessage("stay " + from);
+            handler.postDelayed(this::fullScreen, 200);
+            return;
+        }
+        leaveFullScreen();
+        closeBar();
+        at = from;
+        length = finite(said.optDouble("d", 0));
+        told = SystemClock.elapsedRealtime();
+        direct = new FilmPlayer(this, url, web.getSettings().getUserAgentString(), String.valueOf(origin), from,
+                new FilmPlayer.Listener() {
+                    @Override public void state(boolean plays, double now, double whole, boolean ended) {
+                        if (direct == null) return;
+                        at = now;
+                        if (whole > 0) length = whole;
+                        report(plays, ended);
+                        if (ended) leaveFullScreen();
+                    }
+
+                    @Override public void failed() {
+                        if (direct != null) backToPage();
+                    }
+                });
+        custom = direct;
+        customCallback = () -> { };
+        buttonsNext = false;
+        siteButtons = false;
+        progress.setVisibility(View.GONE);
+        screen.addView(direct, new FrameLayout.LayoutParams(-1, -1));
+        screen.setVisibility(View.VISIBLE);
+        showPointer();
+        showFilmBar();
+    }
+
+    /** The page's own player goes on in full screen, from the same place. */
+    private void backToPage() {
+        leaveFullScreen();
+        if (player == null) return;
+        player.postMessage("stay " + at);
+        handler.postDelayed(this::fullScreen, 200);
+    }
+
+    private void closeDirect() {
+        FilmPlayer old = direct;
+        double left = seekTo >= 0 ? seekTo : position();
+        handler.removeCallbacks(seek);
+        seekTo = -1;
+        direct = null;
+        old.release();
+        setPlaying(false);
+        at = left;
+        remember(true);
+        if (player != null) player.postMessage("to " + left);
     }
 
     private void film(JSONObject said, JavaScriptReplyProxy frame) {
@@ -557,16 +632,24 @@ public final class BrowserActivity extends Activity {
         player = frame;
         at = finite(said.optDouble("c", 0));
         length = finite(said.optDouble("d", 0));
+        report(plays, said.optBoolean("e"));
+    }
+
+    private void report(boolean plays, boolean ended) {
         told = SystemClock.elapsedRealtime();
         boolean changed = plays != playing;
         setPlaying(plays);
         if (resumeAt >= 0 && plays && length > 0) {
             if (Math.abs(length - resumeLength) < 3) {
-                if (at < resumeAt - 20) tell("to " + resumeAt);
+                if (at < resumeAt - 20) {
+                    tell("to " + resumeAt);
+                    wentTo = resumeAt;
+                    wentToAt = told;
+                }
                 resumeAt = -1;
             }
         } else remember(changed);
-        if (said.optBoolean("e") && length >= FILM_SECONDS) forgetFilm();
+        if (ended && length >= FILM_SECONDS) forgetFilm();
         if (custom != null && (changed || filmBar.getVisibility() == View.VISIBLE)) {
             if (changed) showFilmBar();
             else drawFilmBar();
@@ -873,13 +956,10 @@ public final class BrowserActivity extends Activity {
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
             case KeyEvent.KEYCODE_MENU:
-                if (first) {
-                    siteButtons = true;
-                    filmBar.setVisibility(View.GONE);
-                    showPointer();
-                    siteButtonsAgain();
-                    hover();
-                }
+                if (first && direct != null) {
+                    buttonsNext = true;
+                    backToPage();
+                } else if (first) useSiteButtons();
                 return true;
             case KeyEvent.KEYCODE_BACK:
                 if (!down && !event.isCanceled()) leaveFullScreen();
@@ -887,6 +967,15 @@ public final class BrowserActivity extends Activity {
             default:
                 return super.dispatchKeyEvent(event);
         }
+    }
+
+    private void useSiteButtons() {
+        if (custom == null || direct != null) return;
+        siteButtons = true;
+        filmBar.setVisibility(View.GONE);
+        showPointer();
+        siteButtonsAgain();
+        hover();
     }
 
     /** The site's buttons stay in use for a while; then the arrows wind the film again. */

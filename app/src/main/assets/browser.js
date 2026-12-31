@@ -243,12 +243,28 @@
     filled = [];
   });
 
+  const inPage = new WeakSet();   // films that stay in the page's own player
+  /** The launcher's own player shows a film sharper, where the page's <video> openly names the film's address. */
+  const direct = (v) => {
+    if (inPage.has(v) || !/^https:/.test(v.currentSrc) || v.srcObject || v.mediaKeys || v.playbackRate !== 1) return false;
+    if (!isFinite(v.duration) || v.duration < 600) return false;   // an advert or a clip
+    if ([...v.textTracks].some((t) => t.mode === 'showing')) return false;
+    film = v;
+    v.pause();
+    post({ t: 'direct', u: v.currentSrc, c: v.currentTime || 0, d: v.duration });
+    return true;
+  };
+
   for (const name of ['play', 'playing', 'pause', 'seeked', 'ended', 'durationchange', 'timeupdate'])
     document.addEventListener(name, (event) => {
       const v = event.target;
       if (!(v instanceof HTMLVideoElement) || !choose(v)) return;
       // The person has just pressed Play: straight to full screen.
-      if (name === 'playing' && navigator.userActivation && navigator.userActivation.isActive && area(v) >= 0.12) fullscreen();
+      if (name === 'playing' && area(v) >= 0.12) {
+        const pressed = navigator.userActivation && navigator.userActivation.isActive;
+        if ((pressed || document.fullscreenElement) && direct(v)) return;
+        if (pressed) fullscreen();
+      }
       if (name !== 'timeupdate' || Date.now() - told > 900) tell();
     }, true);
 
@@ -305,6 +321,11 @@
       if (what === 'toggle') film.paused ? film.play().catch(() => {}) : film.pause();
       else if (what === 'pause') film.pause();
       else if (what === 'to' && isFinite(a)) film.currentTime = Math.max(0, +a);
+      else if (what === 'stay' && isFinite(a)) {
+        inPage.add(film);
+        film.currentTime = Math.max(0, +a);
+        film.play().catch(() => {});
+      }
       tell();
     }
   };

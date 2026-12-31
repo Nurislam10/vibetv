@@ -5,6 +5,14 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.19
+
+- A film whose page openly names its address (a plain `<video src>` over https, 10 minutes or longer) plays in the
+  launcher's own player (`FilmPlayer`, media3), on a video surface as in the film apps, not in the 1080p interface layer.
+- Everything else stays in the page's player: films fed by the page's script (YouTube and many film sites), protected
+  films, films with subtitles switched on, and any film the own player cannot open. Down goes to the page's player too,
+  for the site's buttons. The own player sends no cookies.
+
 ## Version 5.18
 
 - **Браузер**: a tile on Home in rest mode, made for the remote (`BrowserActivity`, `PointerView`, `browser.js`).
