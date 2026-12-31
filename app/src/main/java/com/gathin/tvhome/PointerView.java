@@ -33,7 +33,8 @@ final class PointerView extends View {
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-        if (oldW == 0) moveTo(w / 2f, h / 2f);
+        // It waits in the middle; the first size may be a smaller one, with the keyboard still open.
+        if (oldW == 0 || (x == oldW / 2f && y == oldH / 2f)) moveTo(w / 2f, h / 2f);
     }
 
     /** Free movement: nothing is marked. */

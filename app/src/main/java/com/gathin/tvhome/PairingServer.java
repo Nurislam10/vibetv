@@ -199,7 +199,7 @@ final class PairingServer implements Closeable {
 
     private static String page(String body) {
         return "<!doctype html><html lang=kk><meta charset=utf-8><meta name=viewport content=\"width=device-width\">"
-                + "<title>Теледидарға дашборд</title><style>body{font:18px/1.45 system-ui,sans-serif;margin:0 auto;"
+                + "<title>VibeTV</title><style>body{font:18px/1.45 system-ui,sans-serif;margin:0 auto;"
                 + "padding:24px;max-width:520px;background:#111;color:#eee}h1{font-size:26px}label{display:block;margin:18px 0}"
                 + "textarea,input{box-sizing:border-box;width:100%;margin-top:6px;padding:14px;font:inherit;color:#fff;"
                 + "background:#222;border:1px solid #666;border-radius:12px}button{width:100%;padding:16px;font:inherit;"
