@@ -99,7 +99,7 @@ public final class AirPlayPopupActivity extends Activity
         quality = new QualityPanel(this, this::applyQuality);
         quality.view().setVisibility(View.GONE);
         FrameLayout.LayoutParams right = new FrameLayout.LayoutParams(dp(360), -2, Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-        right.rightMargin = dp(28);
+        right.rightMargin = lightInset() + dp(28);
         root.addView(quality.view(), right);
         speedBadge = new TextView(this);
         speedBadge.setTextColor(Color.WHITE);
@@ -111,7 +111,7 @@ public final class AirPlayPopupActivity extends Activity
         speedBadge.setBackground(dark);
         speedBadge.setVisibility(View.GONE);
         FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT);
-        corner.topMargin = corner.rightMargin = dp(18);
+        corner.topMargin = corner.rightMargin = lightInset() + dp(18);
         root.addView(speedBadge, corner);
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             layoutPanel();
@@ -284,9 +284,12 @@ public final class AirPlayPopupActivity extends Activity
         }
         fitVideo();
     }
+    private int lightInset() { return com.gathin.tvhome.EdgeLight.get(this).inset(); }
     private void fitVideo() {
-        int w = Math.min(root.getWidth(), Math.round(root.getHeight() * aspect));
-        int h = Math.min(root.getHeight(), Math.round(w / aspect));
+        // Inside the lit frame, so that it does not cover the sender's menu bar.
+        int light = 2 * lightInset(), roomW = root.getWidth() - light, roomH = root.getHeight() - light;
+        int w = Math.min(roomW, Math.round(roomH * aspect));
+        int h = Math.min(roomH, Math.round(w / aspect));
         if (w <= 0 || h <= 0) return;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) video.getLayoutParams();
         if (lp.width != w || lp.height != h)

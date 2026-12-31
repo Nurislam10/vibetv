@@ -110,6 +110,7 @@ public final class DashboardActivity extends Activity {
         note.setVisibility(View.GONE);
         root.addView(note, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         setContentView(root);
+        LightRoom.keep(this);
         root.requestFocus();
         list = Dashboards.load(file());
         if (state != null) editedUrl = state.getString("edited");
@@ -419,7 +420,7 @@ public final class DashboardActivity extends Activity {
         label.setDuplicateParentStateEnabled(true);
         card.addView(label, new LinearLayout.LayoutParams(-1, 0, 1));
         card.setContentDescription(name);
-        int width = (getResources().getDisplayMetrics().widthPixels - dp(120) - PICKER_COLUMNS * dp(16)) / PICKER_COLUMNS;
+        int width = (getResources().getDisplayMetrics().widthPixels - 2 * LightRoom.side() - dp(120) - PICKER_COLUMNS * dp(16)) / PICKER_COLUMNS;
         StateListDrawable background = new StateListDrawable();
         background.addState(new int[]{android.R.attr.state_focused}, plate(0xFFFFFFFF, 0xFFE4E9F5));
         background.addState(new int[0], plate(0xFF2A3E80, 0xFF1B2750));
@@ -558,7 +559,7 @@ public final class DashboardActivity extends Activity {
             if (popup == opened) popup = null;
         });
         popup = opened;
-        opened.showAtLocation(root, gravity, 0, gravity == Gravity.CENTER ? 0 : dp(24));
+        opened.showAtLocation(root, gravity, 0, gravity == Gravity.CENTER ? 0 : dp(24) + LightRoom.side());
         focus.requestFocus();
     }
 

@@ -65,6 +65,14 @@ public final class HelperStarter {
         }
     }
 
+    /** Blocking. Lets the launcher draw over other apps (EdgeLight). */
+    public static boolean grantOverlay(Context context, int approvalMs) {
+        synchronized (LOCK) {
+            return run(context, "appops set " + context.getPackageName() + " SYSTEM_ALERT_WINDOW allow",
+                    approvalMs) == Outcome.RUNNING;
+        }
+    }
+
     /**
      * Android forgets an "Always allow" key after 7 days without a connection (adb_allowed_connection_time).
      * A daily empty command keeps it; it never offers the key, so the TV never asks because of it.

@@ -117,6 +117,15 @@
             android:theme="@style/Theme.TvHome.AirPlayPopup" />
 
         <!-- Work mode's tools live in Home's own task: a shared screen opens on top of them and leads back to them. -->
+        <!-- In the process of the light itself, which AirPlayService keeps alive (EdgeLight). -->
+        <activity
+            android:name=".EdgeLightActivity"
+            android:process=":airplay"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation"
+            android:theme="@style/Theme.TvHome.AirPlayPopup" />
         <activity
             android:name=".DashboardActivity"
             android:exported="false"

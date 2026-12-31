@@ -203,6 +203,7 @@ public final class BrowserActivity extends Activity {
         low.bottomMargin = dp(28);
         root.addView(note, low);
         setContentView(root);
+        LightRoom.keep(this);
         File kept = bookmarkFile();
         bookmarks = Dashboards.load(kept);
         if (!kept.exists()) firstBookmarks();
@@ -1085,7 +1086,7 @@ public final class BrowserActivity extends Activity {
             closeBar();
             finish();
         });
-        barWindow.showAtLocation(root, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, dp(20));
+        barWindow.showAtLocation(root, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, dp(20) + LightRoom.side());
         showPointer();
         View focus = player != null ? film : barButtons.getChildAt(0);
         bar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {   // before it has a size it cannot take the focus
@@ -1242,7 +1243,7 @@ public final class BrowserActivity extends Activity {
             return true;
         });
         GridLayout.LayoutParams place = new GridLayout.LayoutParams();
-        place.width = (getResources().getDisplayMetrics().widthPixels - dp(112) - COLUMNS * dp(16)) / COLUMNS;
+        place.width = (getResources().getDisplayMetrics().widthPixels - 2 * LightRoom.side() - dp(112) - COLUMNS * dp(16)) / COLUMNS;
         place.height = dp(100);
         place.setMargins(dp(8), dp(8), dp(8), dp(8));
         cards.addView(card, place);

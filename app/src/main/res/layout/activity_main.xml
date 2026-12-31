@@ -379,6 +379,14 @@
                     android:drawableStart="@drawable/ic_brightness"
                     android:nextFocusDown="@+id/grid" />
 
+                <!-- The lit frame around the screen (EdgeLight). -->
+                <TextView
+                    android:id="@+id/btnEdgeLight"
+                    style="@style/TopButtonIcon"
+                    android:contentDescription="@string/edge_light"
+                    android:drawableStart="@drawable/ic_edge_light"
+                    android:nextFocusDown="@+id/grid" />
+
                 <TextView
                     android:id="@+id/btnSettings"
                     style="@style/TopButton"
