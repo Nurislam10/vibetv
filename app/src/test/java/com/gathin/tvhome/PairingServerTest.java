@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 public class PairingServerTest {
     private final BlockingQueue<Dashboards.Item> received = new LinkedBlockingQueue<>();
     private PairingServer server;
+    private boolean browser;
     private URI address;
 
     @Before public void open() throws Exception {
@@ -34,7 +35,7 @@ public class PairingServerTest {
 
     private void open(Dashboards.Item edited) throws Exception {
         if (server != null) server.close();
-        server = new PairingServer(InetAddress.getByName("127.0.0.1"), edited, received::add);
+        server = new PairingServer(InetAddress.getByName("127.0.0.1"), edited, browser, received::add);
         address = URI.create(server.url());
     }
 
@@ -117,5 +118,16 @@ public class PairingServerTest {
     @Test(expected = ConnectException.class) public void closedMeansClosed() throws Exception {
         server.close();
         get(address.getPath());
+    }
+
+    @Test public void theBrowsersFormTakesASearch() throws Exception {
+        browser = true;
+        open(null);
+        assertTrue(get(address.getPath()).contains("іздейтін сөз"));
+        String body = "url=" + URLEncoder.encode("жаңа кино 2026", "UTF-8");
+        send("POST " + address.getPath() + " HTTP/1.1\r\nHost: tv\r\nContent-Length: " + body.length() + "\r\n\r\n" + body);
+        Dashboards.Item item = received.poll(5, TimeUnit.SECONDS);
+        assertNotNull(item);
+        assertEquals(WebAddress.resolve("жаңа кино 2026"), item.url);
     }
 }

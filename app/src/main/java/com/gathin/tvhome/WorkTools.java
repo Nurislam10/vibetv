@@ -24,7 +24,9 @@ enum WorkTools {
     DASHBOARDS(DashboardActivity.class, R.string.tool_dashboards, R.drawable.ic_chart, 0xFF2F6BFF, 0xFF1B2F8F),
     TIMER(TimerActivity.class, R.string.tool_timer, R.drawable.ic_timer, 0xFFFF8A3D, 0xFFB8321F),
     SCREEN(AirPlayPopupActivity.class, R.string.tool_screen, R.drawable.ic_cast, 0xFF22B8A6, 0xFF0B5563),
-    CLOCK(ClockActivity.class, R.string.tool_clock, R.drawable.ic_clock, 0xFF8B6CF0, 0xFF3E2A8C);
+    CLOCK(ClockActivity.class, R.string.tool_clock, R.drawable.ic_clock, 0xFF8B6CF0, 0xFF3E2A8C),
+    /** Not a work tool: this one is among the apps in rest mode (AppAdapter.reload). */
+    BROWSER(BrowserActivity.class, R.string.tool_browser, R.drawable.ic_globe, 0xFF2E9BFF, 0xFF0B3F8C);
 
     private final Class<? extends Activity> screen;
     private final int label, icon, top, bottom;
@@ -39,12 +41,14 @@ enum WorkTools {
 
     static List<AppAdapter.Entry> entries(Context context) {
         List<AppAdapter.Entry> tiles = new ArrayList<>();
-        for (WorkTools tool : values()) {
-            String label = context.getString(tool.label);
-            tiles.add(new AppAdapter.Entry(AppAdapter.Entry.TOOL, label, new ComponentName(context, tool.screen),
-                    tool.banner(context, label), null, null, tool.top));
-        }
+        for (WorkTools tool : values()) if (tool != BROWSER) tiles.add(tool.entry(context));
         return tiles;
+    }
+
+    AppAdapter.Entry entry(Context context) {
+        String name = context.getString(label);
+        return new AppAdapter.Entry(AppAdapter.Entry.TOOL, name, new ComponentName(context, screen),
+                banner(context, name), null, null, top);
     }
 
     /** Opened inside Home's own task: Back and the end of a shared screen lead back to it, and the Home key closes it. */

@@ -117,6 +117,15 @@
             android:theme="@style/Theme.TvHome.AirPlayPopup" />
 
         <!-- Work mode's tools live in Home's own task: a shared screen opens on top of them and leads back to them. -->
+        <!-- In the process of the light itself, which AirPlayService keeps alive (EdgeLight). -->
+        <activity
+            android:name=".EdgeLightActivity"
+            android:process=":airplay"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation"
+            android:theme="@style/Theme.TvHome.AirPlayPopup" />
         <activity
             android:name=".DashboardActivity"
             android:exported="false"
@@ -130,6 +139,16 @@
             android:launchMode="singleTop"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
+        <!-- The browser for the remote: a tile on Home in rest mode. In Home's task, so the Home key closes it and frees
+             its memory. -->
+        <activity
+            android:name=".BrowserActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:windowSoftInputMode="adjustResize|stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
         <activity
             android:name=".AddDashboardActivity"

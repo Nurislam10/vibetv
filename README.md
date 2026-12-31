@@ -5,6 +5,43 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.20
+
+- **Жарық жиек** ("edge light"), a button in Home's top row: a lit ring around the whole screen, over every app, so that
+  the TV lights a dark room by itself, like the Mac's Edge Light (`EdgeLight`, `EdgeLightActivity`). Its shape follows Apple's (`EdgeRing`): an even
+  tube with gradually bending corners, a white core and faintly coloured borders.
+- Its menu sets the strength (20 to 100 %), the tint (five, from very warm to cold white) and the width (thin, medium,
+  thick). It also has the TV's own backlight, which the frame cannot outshine.
+- It stays on, also after a restart of the TV, until it is switched off there. It takes no keys, and lies over the edge
+  of apps and films. Home, the browser with its films, the dashboards, the timer and a screen shared
+  with AirPlay are made smaller instead, to fit inside it (`LightRoom`).
+- Not checked on the TV yet. Android's own settings hide every window over them, and so the light;
+  another built-in app of a TV may do the same.
+
+## Version 5.19
+
+- A film whose page openly names its address (a plain `<video src>` over https, 10 minutes or longer) plays in the
+  launcher's own player (`FilmPlayer`, media3), on a video surface as in the film apps, not in the 1080p interface layer.
+- Everything else stays in the page's player: films fed by the page's script (YouTube and many film sites), protected
+  films, films with subtitles switched on, and any film the own player cannot open. Down goes to the page's player too,
+  for the site's buttons. The own player sends no cookies.
+
+## Version 5.18
+
+- **Браузер**: a tile on Home in rest mode, made for the remote (`BrowserActivity`, `PointerView`, `browser.js`).
+- A press of an arrow takes the pointer to the next link or button that way and frames it; with none there, the page
+  scrolls. A held arrow moves the pointer freely. It also works inside frames from other sites, where film players live.
+- Holding OK, or Up at the top of a page, opens the bar: address, reload, full screen, bookmark, text size (100 to 175 %).
+- Films: when a pressed film starts, it takes the whole screen. There OK pauses and plays, Left and Right wind by 10 s
+  (faster while held), Up shows the time, Down gives the pointer back for the site's own buttons, and Back leaves full
+  screen. The start page offers to go on with the last film longer than 10 minutes from where it stopped.
+- Advert windows are closed. Adverts inside a page or a film are not removed.
+- The address field also searches (Google), and a phone can send a link or words through a QR code (`PairingServer`).
+- Only `https` pages open; an `http` address is tried as `https`. Pages never get the camera or the microphone.
+  Protected films may ask for the TV's media key.
+- The page is closed, and its memory freed, on the start page and with the Home key. Cookies are shared with **Дашборд**:
+  signing in to a site in the browser signs the dashboards in to it as well.
+
 ## Version 5.17
 
 - **Тегіс көрсету** ("show smoothly") in the AirPlay settings, on at first: pictures are shown 0.15 s later, at the pace the

@@ -84,6 +84,7 @@ public final class TimerActivity extends Activity {
         buttons.setClipChildren(false);
         root.addView(buttons, new LinearLayout.LayoutParams(-1, dp(46)));
         setContentView(root);
+        LightRoom.keep(this);
     }
 
     @Override protected void onResume() {

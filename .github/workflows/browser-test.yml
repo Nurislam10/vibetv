@@ -1,0 +1,42 @@
+name: Browser in an emulator
+on:
+  push:
+    branches: ['claude/project-thread-1skh0h']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -q ffmpeg zbar-tools >/dev/null
+          S=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          yes | "$S" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ./gradlew --no-daemon assembleRelease && cp app/build/outputs/apk/release/app-release.apk all.apk
+          # The emulator has no ARM: the AirPlay libraries are left out of the copy that is tested.
+          zip -qd all.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA'
+          "$ANDROID_HOME"/build-tools/34.0.0/zipalign -f 4 all.apk app.apk
+          keytool -genkeypair -keystore test.ks -alias t -storepass android -keypass android -keyalg RSA -dname CN=t
+          "$ANDROID_HOME"/build-tools/34.0.0/apksigner sign --ks test.ks --ks-pass pass:android app.apk
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out ca.pem -days 30 -subj /CN=10.0.2.2 -addext "subjectAltName=IP:10.0.2.2" -addext "basicConstraints=critical,CA:TRUE"
+          bash browsertest/prep.sh
+          nohup python3 browsertest/server.py ca.pem key.pem > server.log 2>&1 &
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          profile: tv_1080p
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 3072
+          script: bash browsertest/run.sh 2>&1 | tee run.txt
+      - if: always()
+        run: |
+          which ffmpeg; cd shots; for f in *.png; do ffmpeg -loglevel error -y -i $f -q:v 4 ${f%.png}.jpg; echo "IMG ${f%.png}"; base64 -w 3000 ${f%.png}.jpg; echo END; done
+          for f in story ring; do C=28; [ $f = clean ] && C=26; ffmpeg -loglevel error -y -i $f.mp4 -vf fps=25 -an -c:v libx264 -preset slow -crf $C -pix_fmt yuv420p -movflags +faststart x-$f.mp4; echo "MP4 $f"; base64 -w 3000 x-$f.mp4; echo END; done
