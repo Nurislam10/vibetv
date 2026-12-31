@@ -437,7 +437,12 @@ public final class BrowserActivity extends Activity {
             if (view == web) {
                 String url = view.getUrl();
                 if (url != null) wanted = url;
+                double left = at, whole = length;
                 dropWeb();
+                if (left >= 30) {   // opened again, the film goes on from here
+                    resumeAt = left;
+                    resumeLength = whole;
+                }
                 fail(getString(R.string.browser_crashed));
             }
             return true;
