@@ -190,7 +190,8 @@
     let box = v;
     for (let n = v.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
       const o = n.getBoundingClientRect();
-      if (o.width > r.width * 1.1 || o.height > r.height * 1.25) break;
+      // Buttons may lie under the film. What is above or beside it is the page's: a title, the edge of a dialog.
+      if (o.width > r.width * 1.03 || o.top < r.top - r.height * 0.03 || o.height > r.height * 1.25) break;
       box = n;
     }
     return box;
