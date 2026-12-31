@@ -2607,7 +2607,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         @Override public void onReceive(Context context, Intent intent) {
             airPlayReady = intent.getBooleanExtra("ready", false);
             updateAirPlayIndicator();
-            fitInsideLight(intent.getFloatExtra("light", 0f));
+            fitInsideLight(LightRoom.heard(MainActivity.this, intent));
             miracastScreen = intent.getBooleanExtra("miracast_screen", false);
             showScreenReturn(miracastScreen || intent.getBooleanExtra("airplay_screen", false));
         }

@@ -13,7 +13,8 @@ It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 - Its menu sets the strength (20 to 100 %), the tint (five, from very warm to cold white) and the width (thin, medium,
   thick). It also has the TV's own backlight, which the frame cannot outshine.
 - It stays on, also after a restart of the TV, until it is switched off there. It takes no keys, and lies over the edge
-  of apps and films. Home and a screen shared with AirPlay are made smaller instead, to fit inside it.
+  of apps and films. Home, the browser with its films, the dashboards, the timer and a screen shared
+  with AirPlay are made smaller instead, to fit inside it (`LightRoom`).
 - Not checked on the TV yet. Android's own settings hide every window over them, and so the light;
   another built-in app of a TV may do the same.
 

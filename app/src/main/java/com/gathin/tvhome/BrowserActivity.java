@@ -203,6 +203,7 @@ public final class BrowserActivity extends Activity {
         low.bottomMargin = dp(28);
         root.addView(note, low);
         setContentView(root);
+        LightRoom.keep(this);
         File kept = bookmarkFile();
         bookmarks = Dashboards.load(kept);
         if (!kept.exists()) firstBookmarks();
@@ -1242,7 +1243,7 @@ public final class BrowserActivity extends Activity {
             return true;
         });
         GridLayout.LayoutParams place = new GridLayout.LayoutParams();
-        place.width = (getResources().getDisplayMetrics().widthPixels - dp(112) - COLUMNS * dp(16)) / COLUMNS;
+        place.width = (getResources().getDisplayMetrics().widthPixels - 2 * LightRoom.side() - dp(112) - COLUMNS * dp(16)) / COLUMNS;
         place.height = dp(100);
         place.setMargins(dp(8), dp(8), dp(8), dp(8));
         cards.addView(card, place);
