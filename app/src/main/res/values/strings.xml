@@ -72,6 +72,7 @@
     <string name="network_connected">Connected to %1$s</string>
     <string name="network_failed">Could not connect</string>
     <string name="network_use_settings">Connect to this network in the TV settings</string>
+    <string name="edge_light">Жарық жиек</string>
     <string name="brightness">Brightness</string>
     <string name="percent" translatable="false">%1$d%%</string>
     <string name="brightness_unavailable">The TV did not allow changing the brightness</string>

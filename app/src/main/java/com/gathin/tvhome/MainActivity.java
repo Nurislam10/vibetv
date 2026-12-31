@@ -836,6 +836,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View btnBrightness = findViewById(R.id.btnBrightness);
         btnBrightness.setOnClickListener(v -> openBrightness());
         btnBrightness.setVisibility(!cfg.topMenu && Backlight.supported(this) ? View.VISIBLE : View.GONE);
+        View btnEdgeLight = findViewById(R.id.btnEdgeLight);
+        btnEdgeLight.setOnClickListener(v -> openEdgeLight());
+        btnEdgeLight.setVisibility(cfg.topMenu ? View.GONE : View.VISIBLE);
         addTopBarApps(cfg.topBarApps, cfg.launchActions);
         addBuiltInAirPlayButton();
         addWorkModeButton();
@@ -906,9 +909,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnReorder.setOnKeyListener(pillKeys);
         btnLibraryTop.setOnKeyListener(pillKeys);
         btnBrightness.setOnKeyListener(pillKeys);
+        btnEdgeLight.setOnKeyListener(pillKeys);
         for (View button : topAppButtons) button.setOnKeyListener(pillKeys);
         if (advancedEffects) {
-            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnBrightness, btnSettings));
+            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnBrightness, btnEdgeLight, btnSettings));
             pills.addAll(topAppButtons);
             for (View button : pills) {
                 button.setOnFocusChangeListener((view, focused) -> view.animate()
@@ -3282,6 +3286,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
+    private void openEdgeLight() {
+        open(new Intent(this, EdgeLightActivity.class));
+    }
+
     /** The first time, the TV's own ADB lets the launcher write the setting; that takes about a second. */
     private void openBrightness() {
         if (Backlight.allowed(this)) {
@@ -3910,6 +3918,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             status.setVisibility(View.VISIBLE);
         }
         if (Backlight.supported(this)) addInputRow(rows, popup, R.drawable.ic_brightness, getString(R.string.brightness), -1, this::openBrightness);
+        addInputRow(rows, popup, R.drawable.ic_edge_light, getString(R.string.edge_light), -1, this::openEdgeLight);
         addInputRow(rows, popup, R.drawable.ic_swap_vert, getString(R.string.reorder), -1, this::toggleReorder);
         if (launcherSettingsButton) {
             addInputRow(rows, popup, R.drawable.ic_home_settings_pill, getString(R.string.launcher_settings), -1,

@@ -136,6 +136,7 @@ public final class AirPlayService extends Service implements AirPlayController.L
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "AirPlay", NotificationManager.IMPORTANCE_LOW));
         startForeground(NOTICE, notification());
+        com.gathin.tvhome.EdgeLight.get(this).apply(); // back on after a restart, if it was on
         decoder = new MirrorDecoder();
         controller = new AirPlayController(this, decoder, this);
         android.content.IntentFilter filter = new android.content.IntentFilter(REQUEST_STATUS);

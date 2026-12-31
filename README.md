@@ -5,6 +5,17 @@ for Android and Windows. Made for a NEO U751YAEL (Android 11, MediaTek), where i
 It is based on [CleanYourTV](https://github.com/Gathin23/cleanyourtv) and
 [android-airplay-server](https://github.com/jqssun/android-airplay-server).
 
+## Version 5.19
+
+- **Жарық жиек** ("edge light"), a button in Home's top row: a lit frame around the whole screen, over every app, so that
+  the TV lights a dark room by itself, like the Mac's Edge Light (`EdgeLight`, `EdgeLightActivity`).
+- Its menu sets the strength (20 to 100 %), the tint (five, from very warm to cold white) and the width (thin, medium,
+  thick). It also has the TV's own backlight, which the frame cannot outshine.
+- It stays on, also after a restart of the TV, until it is switched off there. It takes no keys, and lies over the edge
+  of apps and films. A screen shared with AirPlay is made smaller instead, to fit inside it.
+- Not checked on the TV yet. Android's own settings hide every window over them, and so the light;
+  another built-in app of a TV may do the same.
+
 ## Version 5.18
 
 - **Браузер**: a tile on Home in rest mode, made for the remote (`BrowserActivity`, `PointerView`, `browser.js`).
