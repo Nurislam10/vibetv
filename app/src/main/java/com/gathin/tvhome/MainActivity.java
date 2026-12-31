@@ -836,6 +836,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View btnBrightness = findViewById(R.id.btnBrightness);
         btnBrightness.setOnClickListener(v -> openBrightness());
         btnBrightness.setVisibility(!cfg.topMenu && Backlight.supported(this) ? View.VISIBLE : View.GONE);
+        View btnEdgeLight = findViewById(R.id.btnEdgeLight);
+        btnEdgeLight.setOnClickListener(v -> openEdgeLight());
+        btnEdgeLight.setVisibility(cfg.topMenu ? View.GONE : View.VISIBLE);
         addTopBarApps(cfg.topBarApps, cfg.launchActions);
         addBuiltInAirPlayButton();
         addWorkModeButton();
@@ -906,9 +909,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnReorder.setOnKeyListener(pillKeys);
         btnLibraryTop.setOnKeyListener(pillKeys);
         btnBrightness.setOnKeyListener(pillKeys);
+        btnEdgeLight.setOnKeyListener(pillKeys);
         for (View button : topAppButtons) button.setOnKeyListener(pillKeys);
         if (advancedEffects) {
-            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnBrightness, btnSettings));
+            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnBrightness, btnEdgeLight, btnSettings));
             pills.addAll(topAppButtons);
             for (View button : pills) {
                 button.setOnFocusChangeListener((view, focused) -> view.animate()
@@ -2603,10 +2607,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         @Override public void onReceive(Context context, Intent intent) {
             airPlayReady = intent.getBooleanExtra("ready", false);
             updateAirPlayIndicator();
+            fitInsideLight(LightRoom.heard(MainActivity.this, intent));
             miracastScreen = intent.getBooleanExtra("miracast_screen", false);
             showScreenReturn(miracastScreen || intent.getBooleanExtra("airplay_screen", false));
         }
     };
+    private float lightScale = 1f;
+
+    /** EdgeLight lies over the borders of the screen; Home gets smaller, so that the clock and buttons stay clear of it. */
+    private void fitInsideLight(float part) {
+        float scale = 1f - part;
+        if (scale == lightScale) return;
+        lightScale = scale;
+        root.animate().scaleX(scale).scaleY(scale).setDuration(reducedMotion ? 0 : 350).start();
+    }
+
     /** Shown while a phone or computer shares its screen: Back or Home leaves the picture, and this goes back to it. */
     private TextView screenReturnButton;
     private boolean miracastScreen;
@@ -3282,6 +3297,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
+    private void openEdgeLight() {
+        open(new Intent(this, EdgeLightActivity.class));
+    }
+
     /** The first time, the TV's own ADB lets the launcher write the setting; that takes about a second. */
     private void openBrightness() {
         if (Backlight.allowed(this)) {
@@ -3910,6 +3929,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             status.setVisibility(View.VISIBLE);
         }
         if (Backlight.supported(this)) addInputRow(rows, popup, R.drawable.ic_brightness, getString(R.string.brightness), -1, this::openBrightness);
+        addInputRow(rows, popup, R.drawable.ic_edge_light, getString(R.string.edge_light), -1, this::openEdgeLight);
         addInputRow(rows, popup, R.drawable.ic_swap_vert, getString(R.string.reorder), -1, this::toggleReorder);
         if (launcherSettingsButton) {
             addInputRow(rows, popup, R.drawable.ic_home_settings_pill, getString(R.string.launcher_settings), -1,

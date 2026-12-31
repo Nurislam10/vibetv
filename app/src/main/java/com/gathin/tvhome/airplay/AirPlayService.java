@@ -142,6 +142,9 @@ public final class AirPlayService extends Service implements AirPlayController.L
         if (android.os.Build.VERSION.SDK_INT >= 33)
             registerReceiver(statusRequests, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(statusRequests, filter);
+        com.gathin.tvhome.EdgeLight light = com.gathin.tvhome.EdgeLight.get(this);
+        light.listen(this::publishStatus);
+        light.apply(); // back on after a restart, if it was on
         speaker = new SpeakerReconnect(this, main);
         speaker.start();
         connectivity = getSystemService(ConnectivityManager.class);
@@ -209,7 +212,8 @@ public final class AirPlayService extends Service implements AirPlayController.L
     @Override public void pin(String ignored) {}
     private void publishStatus() {
         sendBroadcast(new Intent(STATUS).setPackage(getPackageName()).putExtra("ready", enabled && ready)
-                .putExtra("airplay_screen", mirroring).putExtra("miracast_screen", miracastShowing));
+                .putExtra("airplay_screen", mirroring).putExtra("miracast_screen", miracastShowing)
+                .putExtra("light", com.gathin.tvhome.EdgeLight.get(this).insetPart()));
     }
     @Override public void picture(boolean visible, float ratio) {
         aspect = ratio;
@@ -240,6 +244,7 @@ public final class AirPlayService extends Service implements AirPlayController.L
         ready = false;
         publishStatus();
         unregisterReceiver(statusRequests);
+        com.gathin.tvhome.EdgeLight.get(this).listen(() -> {});
         speaker.stop();
         main.removeCallbacksAndMessages(null);
         miracastIo.shutdownNow();
